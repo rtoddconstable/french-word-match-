@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>French Word Match</title>
+<meta name="claude:search" content="A Duolingo-style matching exercise for practicing the 4,000 most common French words. Five French words appear in a left column and their English meanings in a right column; you click matching pairs. Missed words come back sooner, progress is saved in the browser, and words can be read aloud in French.">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f6f4ef, #15171c);
+    --card: light-dark(#ffffff, #1f222a);
+    --ink: light-dark(#1f2430, #ecedf0);
+    --muted: light-dark(#6b7280, #9aa0ab);
+    --line: light-dark(#e3dfd6, #343843);
+    --accent: light-dark(#2f5bd3, #7c9cf5);
+    --accent-soft: light-dark(#e6ecfb, #26304d);
+    --good: light-dark(#1f8a4c, #5cc98a);
+    --good-soft: light-dark(#e2f4e9, #1d3527);
+    --bad: light-dark(#c2373a, #f07a7c);
+    --bad-soft: light-dark(#fbe5e5, #3d2224);
+  }
+  :root[data-theme=light] { color-scheme: light; }
+  :root[data-theme=dark] { color-scheme: dark; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    display: flex;
+    justify-content: center;
+  }
+  .app { width: 100%; max-width: 760px; padding: 28px 20px 40px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  h1 span { color: var(--accent); }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  select, .ghost {
+    font: inherit; font-size: 14px;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    border-radius: 8px; padding: 7px 10px; cursor: pointer;
+  }
+  .ghost:hover, select:hover { border-color: #c9c3b6; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); cursor: pointer; user-select: none; }
+
+  .progress { margin: 22px 0 6px; }
+  .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--good); border-radius: 99px; transition: width .4s ease; }
+  .stats { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: 8px; gap: 6px 10px; white-space: nowrap; }
+  @media (max-width: 520px) { .stats { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+  .stats b { color: var(--ink); font-weight: 600; }
+
+  .board {
+    margin-top: 22px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 22px;
+  }
+  .board-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; }
+  .board-head .title { font-weight: 600; }
+  .board-head .round { font-size: 13px; color: var(--muted); }
+  .cols { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 10px 14px; align-items: stretch; }
+  .col-label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 -2px 2px; }
+  .flag-head .sm { display: none; }
+  .col-label.flag-head { text-align: center; margin-left: 0; }
+  .flag {
+    display: flex; align-items: center; gap: 8px; padding: 0 12px; min-width: 120px;
+    border: 2px dashed var(--line); border-radius: 12px; cursor: pointer; user-select: none;
+    font-size: 14px; color: var(--muted); transition: background .15s, border-color .15s, color .15s;
+  }
+  .flag:hover { border-color: #c9c3b6; }
+  .flag input { width: 20px; height: 20px; margin: 0; accent-color: var(--bad); cursor: pointer; flex: none; }
+  .flag.on { border-style: solid; border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
+  .flag .fw { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
+  .tile {
+    font: inherit; font-size: 17px; text-align: center;
+    min-height: 56px; padding: 10px 12px;
+    border: 2px solid var(--line); border-bottom-width: 4px;
+    background: var(--card); color: var(--ink);
+    border-radius: 12px; cursor: pointer;
+    transition: background .15s, border-color .15s, transform .08s, opacity .3s;
+    line-height: 1.25;
+  }
+  .tile:hover:not(:disabled) { border-color: #c9c3b6; }
+  .tile:active:not(:disabled) { transform: translateY(2px); }
+  .tile.selected { border-color: var(--accent); background: var(--accent-soft); }
+  .tile.wrong { border-color: var(--bad); background: var(--bad-soft); animation: shake .35s; }
+  .tile.matched { border-color: var(--good); background: var(--good-soft); color: var(--good); cursor: default; opacity: .55; }
+  .tile.flash { border-color: var(--good); background: var(--good-soft); color: var(--good); }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    75% { transform: translateX(5px); }
+  }
+  .tile .num { display: none; }
+
+  .footer { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; height: 44px; gap: 10px; }
+  .feedback { flex: 1; font-size: 14px; line-height: 1.3; color: var(--muted); max-height: 2.6em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .primary { flex: none; }
+  .primary {
+    font: inherit; font-size: 15px; font-weight: 600;
+    background: var(--accent); color: var(--card); border: 0;
+    padding: 10px 20px; border-radius: 10px; cursor: pointer;
+  }
+  .primary:hover { filter: brightness(1.08); }
+  .hidden { display: none !important; }
+  .invisible { visibility: hidden; }
+
+  .review { margin-top: 14px; font-size: 14px; }
+  .review summary { cursor: pointer; color: var(--muted); }
+  .review ul { margin: 8px 0 0; padding-left: 18px; columns: 2; }
+  .review li { margin: 2px 0; break-inside: avoid; }
+
+  .sync { margin-top: 18px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .sync-status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); min-width: 0; }
+  #syncText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); flex: none; }
+  .dot.on { background: var(--good); }
+  .dot.busy { background: var(--accent); }
+  .dot.err { background: var(--bad); }
+  .sync-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  label.ghost { display: inline-block; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+  .help { margin-top: 18px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--card); }
+
+  @media (max-width: 520px) {
+    .flag { min-width: 0; padding: 0 10px; justify-content: center; }
+    .col-label { font-size: 11px; letter-spacing: .04em; }
+    .cols { gap: 10px 8px; }
+    .flag-head .lg { display: none; } .flag-head .sm { display: inline !important; }
+    .flag .fw { display: none; }
+    .tile { font-size: 15px; min-height: 52px; }
+    .board { padding: 14px; }
+    .review ul { columns: 1; }
+  }
+</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Word Match">
+<meta name="theme-color" content="#f6f4ef">
+<style>.app{padding-top:max(28px,env(safe-area-inset-top));padding-bottom:max(40px,env(safe-area-inset-bottom));padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}.tile,.flag{touch-action:manipulation;-webkit-tap-highlight-color:transparent}</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>French <span>Word Match</span></h1>
+    <div class="controls">
+      <select id="range" title="Which words to practice"></select>
+      <label class="toggle" title="Read French words aloud when you click them">
+        <input type="checkbox" id="speak" checked> Sound
+      </label>
+      <button class="ghost" id="reset" title="Clear all saved progress">Reset</button>
+    </div>
+  </header>
+
+  <div class="progress">
+    <div class="bar"><div id="barFill"></div></div>
+    <div class="stats">
+      <span><b id="statLearned">0</b> learned of <b id="statTotal">0</b></span>
+      <span>Seen <b id="statSeen">0</b></span>
+      <span>Accuracy <b id="statAcc">–</b></span>
+      <span>To review <b id="statReview">0</b></span>
+    </div>
+  </div>
+
+  <div class="board">
+    <div class="board-head">
+      <div class="title">Match the pairs</div>
+      <div class="round" id="roundInfo"></div>
+    </div>
+    <div class="cols" id="grid">
+      <div class="col-label">Français</div>
+      <div class="col-label">English</div>
+      <div class="col-label flag-head" title="Tick a French word you guessed or don't really know yet. It will come back more often until you untick it."><span class="lg">More practice</span><span class="sm">Practice</span></div>
+    </div>
+    <div class="footer">
+      <div class="feedback" id="feedback">Pick a French word, then its English match.</div>
+      <button class="primary invisible" id="next">Next set →</button>
+    </div>
+    <details class="review" id="reviewBox">
+      <summary>Words in this set</summary>
+      <ul id="reviewList"></ul>
+    </details>
+  </div>
+
+  <div class="sync">
+    <div class="sync-status"><span class="dot" id="syncDot"></span><span id="syncText">Saved in this browser</span></div>
+    <div class="sync-actions">
+      <button class="ghost" id="saveFile">Save progress file</button>
+      <label class="ghost" for="loadFile">Load progress file</label>
+      <input type="file" id="loadFile" accept=".json,application/json" hidden>
+    </div>
+  </div>
+  <div class="note" id="fileNote" role="status"></div>
+
+  <div class="help">
+    Words come in order of how common they are. If you miss a word, it comes back soon. A word counts as learned
+    once you match it correctly on 3 separate rounds. Tick <b>More practice</b> next to a French word you guessed or don't
+    really know: it will keep coming back every couple of sets, and won't count as learned, until you untick it. When you're signed in to Claude, your progress syncs to your
+    account, so it follows you to any computer. You can also save a progress file (for example, to Dropbox) and load it anywhere;
+    loading merges it with what's already here, so nothing is lost.
+    Keyboard: <kbd>1</kbd>–<kbd>5</kbd> pick a French word, <kbd>Q</kbd>–<kbd>T</kbd> pick an English word, <kbd>Enter</kbd> goes to the next set.
+  </div>
+</div>
+
+<script>
+const WORDS = [["le","the"],["de","of, from"],["un","a, one"],["être","to be"],["avoir","to have"],["et","and"],["à","to, at"],["en","in"],["il","he, it"],["que","that, what"],["ce","this, that"],["pas","not"],["pour","for"],["son","his, her"],["dans","in, inside"],["je","I"],["qui","who"],["faire","to do, to make"],["au","to the"],["sur","on"],["par","by"],["tout","all, everything"],["on","one, we"],["ne","not"],["plus","more"],["avec","with"],["mais","but"],["pouvoir","can, to be able to"],["lui","him, her"],["se","oneself"],["vous","you (formal/plural)"],["cela","that"],["mon","my"],["tu","you (informal)"],["y","there"],["ou","or"],["si","if"],["aller","to go"],["dire","to say"],["nous","we, us"],["comme","like, as"],["bien","well"],["même","same, even"],["voir","to see"],["me","me"],["autre","other"],["devoir","must, to have to"],["aussi","also, too"],["vouloir","to want"],["bon","good"],["moi","me"],["ton","your (informal)"],["savoir","to know"],["quand","when"],["notre","our"],["après","after"],["très","very"],["grand","big, tall"],["celui","the one"],["nouveau","new"],["sans","without"],["votre","your (formal)"],["premier","first"],["un an","a year"],["non","no"],["prendre","to take"],["où","where"],["entre","between"],["falloir","to be necessary"],["encore","again, still"],["passer","to pass, to spend"],["alors","so, then"],["le temps","time, weather"],["le jour","day"],["petit","small"],["trouver","to find"],["là","there"],["peu","little, few"],["mettre","to put"],["une personne","a person"],["rien","nothing"],["te","you (informal, object)"],["quelque","some"],["parler","to speak"],["une fois","once, a time"],["une année","a year"],["toujours","always"],["français","French"],["contre","against"],["venir","to come"],["avant","before"],["depuis","since"],["donc","therefore"],["la vie","life"],["un homme","a man"],["sous","under"],["une chose","a thing"],["jamais","never"],["seul","alone"],["moins","less"],["dont","of which, whose"],["toi","you (informal)"],["dernier","last"],["déjà","already"],["quoi","what"],["aimer","to love, to like"],["trop","too much"],["une femme","a woman, a wife"],["donner","to give"],["leur","their"],["certain","certain"],["penser","to think"],["partir","to leave"],["juste","just, fair"],["chez","at the home of"],["les gens","people"],["oui","yes"],["vraiment","really"],["ainsi","thus"],["un pays","a country"],["croire","to believe"],["un état","a state"],["beaucoup","a lot"],["le travail","work"],["connaître","to know (be familiar with)"],["une ville","a city"],["un point","a point"],["comment","how"],["arriver","to arrive"],["politique","political"],["la mort","death"],["parce que","because"],["permettre","to allow"],["aucun","none, no"],["la fin","the end"],["le droit","right, law"],["un enfant","a child"],["une place","a square, a seat"],["ici","here"],["quel","which, what"],["un moment","a moment"],["un cas","a case"],["une partie","a part, a game"],["devenir","to become"],["vrai","true"],["mal","badly"],["meilleur","better, best"],["une heure","an hour"],["un compte","an account"],["car","because, for"],["une histoire","a story, history"],["rendre","to give back"],["sortir","to go out"],["mieux","better"],["pendant","during"],["une question","a question"],["un jeu","a game"],["plusieurs","several"],["pourquoi","why"],["un lieu","a place"],["public","public"],["général","general"],["un nom","a name"],["un mois","a month"],["vers","towards"],["une part","a share"],["un service","a service, a favor"],["attendre","to wait"],["un groupe","a group"],["jeune","young"],["le reste","the rest"],["moyen","average"],["un coup","a blow, a hit"],["merci","thank you"],["saint","holy"],["suivre","to follow"],["un cours","a class, a course"],["ça","that, it"],["chaque","each"],["regarder","to watch, to look at"],["utiliser","to use"],["une famille","a family"],["une maison","a house"],["commencer","to begin"],["une semaine","a week"],["une raison","a reason"],["un prix","a price, a prize"],["également","also, equally"],["appeler","to call"],["gros","fat, big"],["une société","a society, a company"],["un problème","a problem"],["arrêter","to stop"],["haut","high"],["une fille","a girl, a daughter"],["un besoin","a need"],["un côté","a side"],["lors de","during"],["perdre","to lose"],["un effet","an effect"],["une équipe","a team"],["la tête","the head"],["une demande","a request"],["selon","according to"],["fort","strong"],["lequel","which one"],["une porte","a door"],["un site","a site"],["long","long"],["revenir","to come back"],["un article","an article"],["social","social"],["tant","so much"],["ancien","old, former"],["laisser","to leave, to let"],["la suite","the continuation"],["vivre","to live"],["une idée","an idea"],["un genre","a kind, a genre"],["demander","to ask"],["une loi","a law"],["maintenant","now"],["important","important"],["tel","such"],["l'eau","water"],["entendre","to hear"],["un projet","a project"],["national","national"],["changer","to change"],["rester","to stay"],["assez","enough"],["une main","a hand"],["une ligne","a line"],["le soir","the evening"],["comprendre","to understand"],["jouer","to play"],["tenir","to hold"],["une affaire","a matter, a deal"],["le sens","sense, meaning"],["un film","a film"],["un rapport","a report, a relationship"],["porter","to carry, to wear"],["un mot","a word"],["devant","in front of"],["ailleurs","elsewhere"],["souvent","often"],["un nombre","a number"],["une entreprise","a company"],["un ami","a friend"],["sembler","to seem"],["elle","she"],["ils","they"],["eux","them"],["sa","his, her (fem.)"],["ces","these, those"],["cette","this (fem.)"],["quelqu'un","someone"],["aujourd'hui","today"],["peut-être","maybe"],["deux","two"],["trois","three"],["quatre","four"],["cinq","five"],["six","six"],["sept","seven"],["huit","eight"],["dix","ten"],["onze","eleven"],["douze","twelve"],["treize","thirteen"],["quatorze","fourteen"],["quinze","fifteen"],["seize","sixteen"],["vingt","twenty"],["trente","thirty"],["quarante","forty"],["cinquante","fifty"],["soixante","sixty"],["cent","a hundred"],["mille","a thousand"],["l'été","summer"],["la mer","the sea"],["la pluie","rain"],["le bras","the arm"],["le dos","the back"],["fatigué","tired"],["nager","to swim"],["un pantalon","pants, trousers"],["un stylo","a pen"],["un crayon","a pencil"],["violet","purple"],["marron","brown"],["une poire","a pear"],["une banane","a banana"],["une fraise","a strawberry"],["un citron","a lemon"],["une cerise","a cherry"],["le poivre","pepper"],["le bœuf","beef"],["les pâtes","pasta"],["laid","ugly"],["une infirmière","a nurse"],["retrouver","to find again"],["ni","neither, nor"],["surtout","above all"],["agir","to act"],["une mère","a mother"],["beau","beautiful"],["différent","different"],["ensemble","together"],["un système","a system"],["enfin","finally"],["seulement","only"],["lire","to read"],["un conseil","advice, a council"],["un président","a president"],["un niveau","a level"],["bas","low"],["présent","present"],["un produit","a product"],["écrire","to write"],["américain","American"],["le gouvernement","the government"],["la guerre","war"],["un exemple","an example"],["près","near"],["un centre","a center"],["travailler","to work"],["un accord","an agreement"],["offrir","to offer"],["plein","full"],["recevoir","to receive"],["une cause","a cause"],["une forme","a shape, a form"],["un livre","a book"],["un père","a father"],["possible","possible"],["un tour","a turn, a tour"],["essayer","to try"],["un titre","a title"],["gagner","to win, to earn"],["le début","the beginning"],["dès","from, as soon as"],["face à","facing"],["un truc","a thing, a trick"],["nombreux","numerous"],["l'air","air"],["une photo","a photo"],["un chef","a boss, a chef"],["blanc","white"],["autant","as much"],["une façon","a way"],["la nuit","night"],["une minute","a minute"],["une école","a school"],["créer","to create"],["un type","a type, a guy"],["une vue","a view"],["la force","strength"],["un plan","a plan, a map"],["la terre","earth, land"],["payer","to pay"],["un membre","a member"],["un fils","a son"],["finir","to finish"],["un sujet","a subject"],["noir","black"],["servir","to serve"],["un but","a goal"],["une étude","a study"],["continuer","to continue"],["un match","a match"],["oublier","to forget"],["loin","far"],["une vidéo","a video"],["envoyer","to send"],["un résultat","a result"],["une région","a region"],["notamment","notably"],["proposer","to propose"],["une mesure","a measure"],["un œil","an eye"],["répondre","to answer"],["un ordre","an order"],["une saison","a season"],["l'argent","money, silver"],["propre","clean, own"],["l'art","art"],["une situation","a situation"],["exister","to exist"],["une base","a base"],["apprendre","to learn"],["dessus","on top"],["l'aide","help"],["une journée","a day"],["la recherche","research, search"],["une action","an action"],["une rue","a street"],["sûr","sure, safe"],["le corps","the body"],["ensuite","then, next"],["plutôt","rather"],["présenter","to present"],["second","second"],["une série","a series"],["expliquer","to explain"],["un ministre","a minister"],["tard","late"],["chercher","to look for"],["un frère","a brother"],["européen","European"],["le matin","the morning"],["mauvais","bad"],["une pierre","a stone"],["le retour","the return"],["un terme","a term"],["prochain","next"],["international","international"],["simple","simple"],["l'amour","love"],["annoncer","to announce"],["une voiture","a car"],["publier","to publish"],["acheter","to buy"],["réaliser","to achieve, to realize"],["une manière","a manner"],["afin de","in order to"],["ah","ah"],["un choix","a choice"],["vite","quickly"],["vieux","old"],["une pièce","a room, a coin"],["obtenir","to obtain"],["espérer","to hope"],["une chambre","a bedroom"],["concerner","to concern"],["une activité","an activity"],["le nord","north"],["anglais","English"],["une valeur","a value"],["unir","to unite"],["un marché","a market"],["une image","an image"],["rappeler","to remind, to call back"],["cher","expensive, dear"],["grâce à","thanks to"],["principal","main"],["la musique","music"],["assurer","to ensure"],["choisir","to choose"],["monsieur","sir, Mr."],["un joueur","a player"],["un pied","a foot"],["un intérêt","an interest"],["mars","March"],["particulier","particular"],["se marier","to get married"],["une source","a source"],["découvrir","to discover"],["un programme","a program"],["prêt","ready"],["rentrer","to return home"],["aider","to help"],["un risque","a risk"],["une information","information"],["un réseau","a network"],["parfois","sometimes"],["le sud","south"],["super","great"],["décider","to decide"],["ouvrir","to open"],["un emploi","a job"],["montrer","to show"],["lancer","to throw, to launch"],["un train","a train"],["importer","to matter, to import"],["la gauche","the left"],["la peine","trouble, sorrow"],["un auteur","an author"],["un siècle","a century"],["une rencontre","a meeting"],["la population","the population"],["un doute","a doubt"],["une route","a road"],["final","final"],["un parent","a parent"],["étranger","foreign"],["une condition","a condition"],["manger","to eat"],["un objet","an object"],["une classe","a class"],["un lien","a link"],["la peur","fear"],["longtemps","a long time"],["voilà","there is, here it is"],["la police","police"],["un club","a club"],["environ","about, around"],["la chance","luck"],["deuxième","second"],["une époque","an era"],["un mouvement","a movement"],["considérer","to consider"],["juin","June"],["lorsque","when"],["mai","May"],["septembre","September"],["la sécurité","safety, security"],["une langue","a language, a tongue"],["difficile","difficult"],["occuper","to occupy"],["ajouter","to add"],["la culture","culture"],["un texte","a text"],["tomber","to fall"],["parmi","among"],["presque","almost"],["tellement","so much"],["le milieu","the middle"],["sentir","to feel, to smell"],["une fonction","a function"],["économique","economic"],["représenter","to represent"],["local","local"],["le développement","development"],["rouge","red"],["une armée","an army"],["la santé","health"],["une voix","a voice"],["le feu","fire"],["une relation","a relationship"],["vendre","to sell"],["une période","a period"],["remettre","to put back, to hand over"],["personnel","personal"],["une date","a date"],["une zone","a zone"],["autour","around"],["un avis","an opinion"],["cependant","however"],["hier","yesterday"],["juillet","July"],["un million","a million"],["une carte","a card, a map"],["tuer","to kill"],["une envie","a desire"],["d'abord","first"],["la formation","training"],["une page","a page"],["une réponse","an answer"],["durer","to last"],["la droite","the right"],["le fond","the bottom"],["ouais","yeah"],["pourtant","yet, however"],["un poste","a position, a post"],["préférer","to prefer"],["une origine","an origin"],["la mode","fashion"],["reconnaître","to recognize"],["libre","free"],["un message","a message"],["une prise","a grip, a plug"],["l'esprit","mind, spirit"],["une garde","a guard, custody"],["la qualité","quality"],["une scène","a stage, a scene"],["une liste","a list"],["un gars","a guy"],["octobre","October"],["poser","to put down, to ask (a question)"],["l'âge","age"],["un rôle","a role"],["une sortie","an exit"],["prévoir","to plan, to foresee"],["une direction","a direction"],["proche","close"],["une œuvre","a work (of art)"],["chacun","each one"],["un cadre","a frame, a setting"],["technique","technical"],["se souvenir","to remember"],["priver","to deprive"],["avril","April"],["janvier","January"],["une association","an association"],["mourir","to die"],["commun","common"],["fou","crazy"],["une salle","a room, a hall"],["pratique","practical"],["atteindre","to reach"],["dur","hard"],["actuel","current"],["le plaisir","pleasure"],["le cœur","the heart"],["malgré","despite"],["à propos de","about"],["une lettre","a letter"],["une élection","an election"],["réussir","to succeed"],["accepter","to accept"],["l'intérieur","the inside"],["court","short"],["allemand","German"],["une expérience","an experience"],["derrière","behind"],["la marche","walking, a step"],["une occasion","an opportunity"],["la campagne","the countryside, a campaign"],["une arme","a weapon"],["ouvert","open"],["la production","production"],["une position","a position"],["situer","to locate"],["un appel","a call"],["pire","worse"],["le bout","the end, the tip"],["une voie","a way, a lane"],["organiser","to organize"],["le bois","wood"],["la confiance","trust"],["décembre","December"],["nécessaire","necessary"],["suffire","to be enough"],["souhaiter","to wish"],["une note","a note, a grade"],["une organisation","an organization"],["total","total"],["une couleur","a color"],["humain","human"],["mondial","worldwide"],["supérieur","higher, superior"],["une charge","a load, a charge"],["août","August"],["demain","tomorrow"],["facile","easy"],["une compagnie","a company"],["l'attention","attention"],["reprendre","to take back, to resume"],["une coupe","a cup, a haircut"],["la science","science"],["un domaine","a field, a domain"],["sauf","except"],["heureux","happy"],["traiter","to treat, to deal with"],["un chemin","a path"],["l'espace","space"],["rencontrer","to meet"],["valoir","to be worth"],["clair","clear"],["un bureau","an office, a desk"],["internet","internet"],["naître","to be born"],["un journal","a newspaper"],["faux","false"],["un kilomètre","a kilometer"],["une solution","a solution"],["mener","to lead"],["tirer","to pull, to shoot"],["éviter","to avoid"],["bonjour","hello"],["février","February"],["voici","here is"],["terminer","to finish"],["la justice","justice"],["sinon","otherwise"],["la liberté","freedom"],["une critique","a review, criticism"],["le sein","the breast, within"],["l'économie","the economy"],["imaginer","to imagine"],["une décision","a decision"],["un modèle","a model"],["une université","a university"],["une communauté","a community"],["un contrôle","a check, control"],["battre","to beat"],["une montre","a watch"],["une sorte","a sort"],["professionnel","professional"],["un élément","an element"],["sérieux","serious"],["naturel","natural"],["un animal","an animal"],["militaire","military"],["lier","to link, to tie"],["un passage","a passage"],["un avion","a plane"],["préparer","to prepare"],["un peuple","a people, a nation"],["courant","common, current"],["la parole","speech, word"],["une opération","an operation"],["une matière","a material, a subject"],["une victime","a victim"],["développer","to develop"],["troisième","third"],["une espèce","a species"],["une victoire","a victory"],["une création","a creation"],["soutenir","to support"],["apporter","to bring"],["constituer","to constitute"],["normal","normal"],["un directeur","a director"],["une entrée","an entrance"],["un numéro","a number"],["un acteur","an actor"],["une cour","a courtyard, a court"],["oh","oh"],["partout","everywhere"],["la plupart","most"],["un mariage","a wedding, a marriage"],["un client","a customer"],["refuser","to refuse"],["un objectif","an objective"],["une mission","a mission"],["un étudiant","a student"],["garder","to keep"],["une preuve","a proof"],["une impression","an impression"],["le transport","transportation"],["un voyage","a trip"],["la capitale","the capital"],["un candidat","a candidate"],["une erreur","a mistake"],["une donnée","a piece of data"],["hors de","out of"],["central","central"],["une république","a republic"],["un endroit","a place, a spot"],["un changement","a change"],["parfait","perfect"],["une commission","a commission"],["un quartier","a neighborhood"],["compter","to count"],["empêcher","to prevent"],["la réalité","reality"],["un contrat","a contract"],["une vente","a sale"],["un terrain","a field, ground"],["intéresser","to interest"],["la nature","nature"],["le succès","success"],["une fête","a party, a holiday"],["un lit","a bed"],["une attaque","an attack"],["une soirée","an evening, a party"],["un acte","an act"],["déclarer","to declare"],["responsable","responsible"],["futur","future"],["un code","a code"],["une version","a version"],["quitter","to leave"],["la presse","the press"],["un euro","a euro"],["simplement","simply"],["à travers","through"],["le sol","the ground, the floor"],["un médecin","a doctor"],["une église","a church"],["un principe","a principle"],["la présence","presence"],["le départ","departure"],["protéger","to protect"],["une faute","a fault, a mistake"],["engager","to hire, to commit"],["imposer","to impose"],["un téléphone","a phone"],["former","to form, to train"],["dimanche","Sunday"],["toucher","to touch"],["un signe","a sign"],["divers","various"],["grave","serious"],["profiter","to take advantage, to enjoy"],["bientôt","soon"],["demi","half"],["inscrire","to register"],["paraître","to appear"],["élevé","high"],["participer","to participate"],["la vérité","truth"],["un député","a deputy, an MP"],["une course","a race, an errand"],["l'énergie","energy"],["spécial","special"],["établir","to establish"],["un secret","a secret"],["monter","to go up"],["d'accord","OK, agreed"],["un artiste","an artist"],["tenter","to attempt"],["une bande","a band, a strip"],["composer","to compose, to dial"],["la construction","construction"],["pauvre","poor"],["partager","to share"],["une chanson","a song"],["une limite","a limit"],["physique","physical"],["le bord","the edge"],["une édition","an edition"],["civil","civil"],["l'administration","administration"],["un vol","a flight, a theft"],["un maître","a master, a teacher"],["un juge","a judge"],["un personnage","a character"],["placer","to place"],["augmenter","to increase"],["l'honneur","honor"],["officiel","official"],["l'accès","access"],["puisque","since"],["le soleil","the sun"],["un taux","a rate"],["une maladie","an illness"],["charger","to load"],["bleu","blue"],["double","double"],["marquer","to mark, to score"],["la lumière","light"],["un hôtel","a hotel"],["un chien","a dog"],["un conseiller","an adviser"],["installer","to install"],["faible","weak"],["finalement","finally"],["neuf","new, nine"],["un style","a style"],["direct","direct"],["un secteur","a sector"],["obliger","to force"],["une banque","a bank"],["conduire","to drive"],["nul","useless, zero"],["les frais","costs, fees"],["un instant","an instant"],["un combat","a fight"],["russe","Russian"],["une différence","a difference"],["manquer","to miss, to lack"],["contenir","to contain"],["un journaliste","a journalist"],["précédent","previous"],["un village","a village"],["historique","historic"],["une île","an island"],["quant à","as for"],["régler","to settle, to adjust"],["un rêve","a dream"],["réel","real"],["religieux","religious"],["rejoindre","to join"],["un événement","an event"],["contraire","opposite"],["intéressant","interesting"],["nommer","to name, to appoint"],["un chiffre","a figure, a digit"],["auprès de","next to, with"],["l'ouest","west"],["rapidement","quickly"],["une union","a union"],["un couple","a couple"],["une autorité","an authority"],["une analyse","an analysis"],["accompagner","to accompany"],["impossible","impossible"],["un régime","a diet, a regime"],["financier","financial"],["remplacer","to replace"],["construire","to build"],["un débat","a debate"],["entier","whole"],["samedi","Saturday"],["le commerce","trade, commerce"],["apparaître","to appear"],["scientifique","scientific"],["suivant","following"],["la défense","defense"],["une prison","a prison"],["fournir","to provide"],["une émission","a broadcast, a TV show"],["défendre","to defend"],["l'arrivée","arrival"],["midi","noon"],["la moitié","half"],["particulièrement","particularly"],["un dossier","a file"],["une table","a table"],["complet","complete, full"],["un établissement","an establishment"],["le soin","care"],["une unité","a unit"],["une application","an application, an app"],["un département","a department"],["la connaissance","knowledge"],["une visite","a visit"],["combien","how much, how many"],["un fait","a fact"],["le sang","blood"],["dormir","to sleep"],["une adresse","an address"],["riche","rich"],["gérer","to manage"],["extérieur","outside, exterior"],["adorer","to adore"],["froid","cold"],["tourner","to turn"],["désormais","from now on"],["la majorité","the majority"],["outre","besides"],["la paix","peace"],["tandis que","while"],["écouter","to listen"],["signer","to sign"],["un détail","a detail"],["le soutien","support"],["lever","to raise, to lift"],["respecter","to respect"],["large","wide"],["un champ","a field"],["chinois","Chinese"],["une avance","an advance, a lead"],["un vote","a vote"],["actuellement","currently"],["une assemblée","an assembly"],["une commune","a municipality"],["tôt","early"],["vendredi","Friday"],["l'industrie","industry"],["la radio","radio"],["un mètre","a meter"],["suisse","Swiss"],["unique","unique, only"],["un effort","an effort"],["un citoyen","a citizen"],["classique","classic"],["appartenir","to belong"],["un agent","an agent"],["diriger","to direct"],["viser","to aim"],["un professeur","a teacher, a professor"],["opposer","to oppose"],["malade","sick"],["capable","capable"],["interdire","to forbid"],["un avocat","a lawyer, an avocado"],["un traitement","a treatment"],["commercial","commercial"],["posséder","to own"],["l'avenir","the future"],["dehors","outside"],["directement","directly"],["un discours","a speech"],["l'éducation","education"],["relever","to raise, to pick up"],["poursuivre","to pursue"],["l'arrière","the back"],["disparaître","to disappear"],["confirmer","to confirm"],["associer","to associate"],["une carrière","a career"],["un voisin","a neighbor"],["exprimer","to express"],["pareil","similar, the same"],["un sentiment","a feeling"],["un épisode","an episode"],["un ministère","a ministry"],["une crise","a crisis"],["un camp","a camp"],["un maire","a mayor"],["un parc","a park"],["une province","a province"],["une côte","a coast, a rib"],["bref","brief, in short"],["une enquête","an investigation, a survey"],["une méthode","a method"],["ceci","this"],["exactement","exactly"],["un média","a medium"],["toutefois","however"],["populaire","popular"],["effectuer","to carry out"],["jeter","to throw"],["une chaîne","a chain, a channel"],["la violence","violence"],["canadien","Canadian"],["un champion","a champion"],["une nation","a nation"],["une ferme","a farm"],["un hôpital","a hospital"],["un propriétaire","an owner"],["rare","rare"],["un tableau","a painting, a board"],["fermer","to close"],["une référence","a reference"],["produire","to produce"],["un commentaire","a comment"],["un visage","a face"],["une religion","a religion"],["une conséquence","a consequence"],["une habitude","a habit"],["la taille","size, waist"],["rire","to laugh"],["complètement","completely"],["un habitant","an inhabitant"],["un rendez-vous","an appointment"],["un territoire","a territory"],["via","via"],["véritable","genuine, real"],["le vin","wine"],["une cité","a city, a housing estate"],["les vacances","vacation"],["un comité","a committee"],["un document","a document"],["une ouverture","an opening"],["la communication","communication"],["un échange","an exchange"],["joli","pretty"],["une dame","a lady"],["une tendance","a trend"],["abandonner","to abandon"],["un seigneur","a lord"],["musulman","Muslim"],["retirer","to withdraw"],["figurer","to appear, to figure"],["le papier","paper"],["une capacité","a capacity, an ability"],["un siège","a seat"],["une difficulté","a difficulty"],["un policier","a police officer"],["préciser","to specify"],["une machine","a machine"],["la durée","duration"],["une règle","a rule, a ruler"],["excellent","excellent"],["lundi","Monday"],["remplir","to fill"],["vert","green"],["un port","a port"],["un avantage","an advantage"],["un contact","a contact"],["une réunion","a meeting"],["cacher","to hide"],["réduire","to reduce"],["quotidien","daily"],["la puissance","power"],["un regard","a look, a gaze"],["probablement","probably"],["le respect","respect"],["un dollar","a dollar"],["une perte","a loss"],["une pensée","a thought"],["la protection","protection"],["rapide","fast"],["culturel","cultural"],["la vitesse","speed"],["juif","Jewish"],["un ouvrage","a work, a book"],["le caractère","character, temper"],["un sac","a bag"],["ressembler","to resemble"],["la pression","pressure"],["un cheval","a horse"],["un appareil","a device"],["italien","Italian"],["juger","to judge"],["une reprise","a resumption"],["un usage","a use"],["un concours","a competition"],["les fonds","funds"],["la gestion","management"],["le poids","weight"],["une catégorie","a category"],["disposer de","to have available"],["une sœur","a sister"],["accueillir","to welcome"],["industriel","industrial"],["le cinéma","cinema"],["la lutte","struggle"],["une évolution","an evolution"],["un bébé","a baby"],["prouver","to prove"],["détruire","to destroy"],["un stade","a stadium, a stage"],["le goût","taste"],["absolument","absolutely"],["le ciel","the sky"],["la mémoire","memory"],["une expression","an expression"],["arabe","Arab, Arabic"],["correspondre","to correspond"],["calme","calm"],["un soldat","a soldier"],["une touche","a key, a touch"],["habiter","to live (reside)"],["le vent","wind"],["un accident","an accident"],["une possibilité","a possibility"],["québécois","from Quebec"],["moderne","modern"],["un bâtiment","a building"],["l'environnement","the environment"],["une surface","a surface"],["élire","to elect"],["adopter","to adopt"],["drôle","funny"],["un chat","a cat"],["réunir","to gather"],["généralement","generally"],["soi","oneself"],["une propriété","a property"],["un test","a test"],["une structure","a structure"],["un arrêt","a stop"],["un représentant","a representative"],["cesser","to stop, to cease"],["pousser","to push, to grow"],["une ligue","a league"],["amener","to bring"],["un véhicule","a vehicle"],["chrétien","Christian"],["doux","soft, sweet"],["le théâtre","theater"],["magnifique","magnificent"],["chaud","hot, warm"],["destiner","to intend"],["une responsabilité","a responsibility"],["la retraite","retirement"],["une conférence","a conference"],["espagnol","Spanish"],["dépasser","to exceed, to overtake"],["indiquer","to indicate"],["une opinion","an opinion"],["disponible","available"],["une proposition","a proposal"],["cool","cool"],["dommage","too bad, a pity"],["accorder","to grant"],["original","original"],["un garçon","a boy"],["un cheveu","a hair"],["désolé","sorry"],["régional","regional"],["un ennemi","an enemy"],["améliorer","to improve"],["fonctionner","to work, to function"],["un pont","a bridge"],["la volonté","will, willpower"],["l'hiver","winter"],["un tribunal","a court"],["voler","to fly, to steal"],["condamner","to condemn"],["une étape","a stage, a step"],["enlever","to remove"],["voter","to vote"],["dangereux","dangerous"],["promettre","to promise"],["une ressource","a resource"],["eh","hey"],["une disposition","an arrangement, a provision"],["étudier","to study"],["l'utilisation","use"],["une génération","a generation"],["élever","to raise"],["léger","light"],["un impôt","a tax"],["une réserve","a reserve"],["souffrir","to suffer"],["royal","royal"],["une balle","a ball, a bullet"],["parisien","Parisian"],["appliquer","to apply"],["signifier","to mean"],["une star","a star (celebrity)"],["une réaction","a reaction"],["lourd","heavy"],["boire","to drink"],["apprécier","to appreciate"],["un don","a gift, a donation"],["un doigt","a finger"],["un arbre","a tree"],["un budget","a budget"],["la bouche","the mouth"],["l'importance","importance"],["la marine","the navy"],["un élève","a pupil"],["britannique","British"],["l'enseignement","teaching"],["affirmer","to assert"],["majeur","major"],["un crime","a crime"],["un roman","a novel"],["consacrer","to devote"],["une assurance","insurance"],["une collection","a collection"],["l'absence","absence"],["un moteur","an engine"],["un crédit","a credit, a loan"],["autoriser","to authorize"],["déterminer","to determine"],["séparer","to separate"],["puissant","powerful"],["la peau","skin"],["un coin","a corner"],["une agence","an agency"],["une révolution","a revolution"],["traverser","to cross"],["une exposition","an exhibition"],["décrire","to describe"],["plaire","to please"],["entraîner","to train, to lead to"],["sauver","to save"],["supporter","to bear, to support"],["le mérite","merit"],["une découverte","a discovery"],["un spectacle","a show"],["un coût","a cost"],["moral","moral"],["un milliard","a billion"],["une théorie","a theory"],["une statistique","a statistic"],["énorme","huge"],["un verre","a glass"],["une fleur","a flower"],["couper","to cut"],["accuser","to accuse"],["un métier","a trade, a job"],["une frontière","a border"],["révéler","to reveal"],["un logement","housing, accommodation"],["l'espoir","hope"],["conserver","to keep, to preserve"],["observer","to observe"],["employer","to employ, to use"],["maintenir","to maintain"],["au-delà","beyond"],["totalement","totally"],["célèbre","famous"],["la hauteur","height"],["une montagne","a mountain"],["retourner","to return"],["le boulot","work (informal)"],["une rose","a rose"],["transformer","to transform"],["municipal","municipal"],["la naissance","birth"],["une réforme","a reform"],["la consommation","consumption"],["constater","to note"],["un cadeau","a gift"],["revoir","to see again"],["une âme","a soul"],["subir","to undergo"],["essentiel","essential"],["un festival","a festival"],["définir","to define"],["un individu","an individual"],["indépendant","independent"],["sexuel","sexual"],["une approche","an approach"],["le parlement","parliament"],["un secrétaire","a secretary"],["vide","empty"],["amoureux","in love"],["envers","towards"],["facilement","easily"],["un fil","a thread, a wire"],["le gaz","gas"],["un procès","a trial"],["extrême","extreme"],["utile","useful"],["un patient","a patient"],["scolaire","school (adj.)"],["électrique","electric"],["une distance","a distance"],["positif","positive"],["le danger","danger"],["rapporter","to bring back, to report"],["le matériel","equipment"],["une piste","a track, a trail"],["africain","African"],["un fan","a fan"],["un contexte","a context"],["attirer","to attract"],["le lendemain","the next day"],["uniquement","only"],["évidemment","obviously"],["une discussion","a discussion"],["un achat","a purchase"],["discuter","to discuss"],["l'opposition","opposition"],["avouer","to admit"],["un écran","a screen"],["un exercice","an exercise"],["une intervention","an intervention"],["une intention","an intention"],["un jardin","a garden"],["une faveur","a favor"],["raconter","to tell"],["un concert","a concert"],["vif","lively, bright"],["un café","a coffee, a café"],["une séance","a session"],["un essai","a try, an essay"],["une institution","an institution"],["une masse","a mass"],["médical","medical"],["une section","a section"],["un magasin","a shop"],["moindre","lesser, least"],["un lycée","a high school"],["une boîte","a box"],["le sexe","sex"],["un salaire","a salary"],["le front","the forehead, the front"],["impliquer","to involve"],["le bonheur","happiness"],["dedans","inside"],["un mari","a husband"],["un prince","a prince"],["une surprise","a surprise"],["remonter","to go back up"],["un entretien","an interview, maintenance"],["enregistrer","to record"],["une influence","an influence"],["la lecture","reading"],["un dessin","a drawing"],["une étoile","a star"],["un capitaine","a captain"],["réfléchir","to think, to reflect"],["une déclaration","a statement"],["un examen","an exam"],["une publication","a publication"],["un fruit","a fruit"],["complexe","complex"],["attaquer","to attack"],["la télé","TV"],["acquérir","to acquire"],["citer","to quote"],["dessous","underneath"],["un processus","a process"],["salut","hi"],["une seconde","a second"],["une identité","an identity"],["fédéral","federal"],["fier","proud"],["dépendre","to depend"],["convaincre","to convince"],["sportif","athletic, sporty"],["un patron","a boss"],["une station","a station"],["bizarre","strange"],["désigner","to designate"],["provoquer","to provoke, to cause"],["un conflit","a conflict"],["récent","recent"],["inspirer","to inspire"],["le bruit","noise"],["une revue","a magazine, a review"],["un retard","a delay"],["un partage","a sharing"],["retenir","to hold back, to remember"],["mentionner","to mention"],["triste","sad"],["jeudi","Thursday"],["une amie","a (female) friend"],["saisir","to seize, to grasp"],["forcer","to force"],["une phrase","a sentence"],["une troupe","a troop"],["le volume","volume"],["franc","frank"],["un souci","a worry"],["un aspect","an aspect"],["libéral","liberal"],["un anniversaire","a birthday"],["net","clear, net"],["fonder","to found"],["la cuisine","the kitchen, cooking"],["une commande","an order"],["une plante","a plant"],["actif","active"],["un salon","a living room"],["vérifier","to check"],["adapter","to adapt"],["une exploitation","an operation, a farm"],["un statut","a status"],["un concept","a concept"],["frapper","to hit, to knock"],["modifier","to modify"],["maman","mom"],["la beauté","beauty"],["la technologie","technology"],["un château","a castle"],["fixer","to fix, to set"],["un billet","a ticket, a bill"],["marcher","to walk"],["relatif","relative"],["le courage","courage"],["un bateau","a boat"],["une vision","a vision"],["une dépense","an expense"],["un pote","a buddy"],["tendre","tender"],["remarquer","to notice"],["couvrir","to cover"],["qualifier","to qualify"],["une procédure","a procedure"],["un poisson","a fish"],["un thème","a theme"],["la finance","finance"],["une épreuve","a test, an ordeal"],["incroyable","incredible"],["ignorer","to ignore, to not know"],["blesser","to injure"],["une manifestation","a demonstration, an event"],["un institut","an institute"],["inviter","to invite"],["une menace","a threat"],["sympa","nice"],["une phase","a phase"],["une urgence","an emergency"],["un outil","a tool"],["échapper","to escape"],["supprimer","to delete"],["une forêt","a forest"],["une bataille","a battle"],["concevoir","to design"],["largement","widely"],["un parcours","a route, a path"],["parfaitement","perfectly"],["un parti","a (political) party"],["une somme","a sum"],["voire","or even"],["profond","deep"],["estimer","to estimate, to consider"],["se taire","to be quiet"],["un organisme","an organism, a body"],["une blague","a joke"],["romain","Roman"],["jaune","yellow"],["numérique","digital"],["sacré","sacred"],["baser","to base"],["un docteur","a doctor"],["la conscience","consciousness, conscience"],["un championnat","a championship"],["un défaut","a defect, a flaw"],["un collège","a middle school"],["parvenir","to reach, to manage"],["un investissement","an investment"],["administratif","administrative"],["ramener","to bring back"],["le comportement","behavior"],["la danse","dance"],["noter","to note"],["gratuit","free (of charge)"],["un empire","an empire"],["la foi","faith"],["le football","soccer"],["mercredi","Wednesday"],["pur","pure"],["évoquer","to evoke, to mention"],["coûter","to cost"],["une aventure","an adventure"],["une sélection","a selection"],["une usine","a factory"],["un montant","an amount"],["efficace","effective"],["un vice","a vice"],["un millier","a thousand or so"],["une feuille","a leaf, a sheet"],["bloquer","to block"],["remporter","to win"],["un bus","a bus"],["certainement","certainly"],["clairement","clearly"],["la croissance","growth"],["davantage","more"],["néanmoins","nevertheless"],["mobile","mobile"],["bouger","to move"],["conclure","to conclude"],["avancer","to move forward"],["une augmentation","an increase, a raise"],["grec","Greek"],["un lac","a lake"],["commettre","to commit"],["une rivière","a river"],["une réduction","a reduction, a discount"],["une reine","a queen"],["la température","temperature"],["logique","logical"],["identifier","to identify"],["comparer","to compare"],["un phénomène","a phenomenon"],["traditionnel","traditional"],["une plage","a beach"],["prononcer","to pronounce"],["un bar","a bar"],["un classement","a ranking"],["le silence","silence"],["admettre","to admit"],["un plat","a dish"],["interne","internal"],["un témoin","a witness"],["belge","Belgian"],["le contenu","content"],["entièrement","entirely"],["l'existence","existence"],["malheureusement","unfortunately"],["mardi","Tuesday"],["la douleur","pain"],["inconnu","unknown"],["descendre","to go down"],["un bain","a bath"],["une performance","a performance"],["une recette","a recipe"],["la participation","participation"],["un héros","a hero"],["un vêtement","a garment"],["s'asseoir","to sit down"],["une personnalité","a personality"],["limité","limited"],["confier","to entrust"],["répéter","to repeat"],["une division","a division"],["sale","dirty"],["un expert","an expert"],["déposer","to drop off, to deposit"],["intervenir","to intervene"],["livrer","to deliver"],["prévenir","to warn, to prevent"],["une fiche","a form, an index card"],["immédiatement","immediately"],["la jeunesse","youth"],["l'univers","the universe"],["un rang","a rank, a row"],["une tradition","a tradition"],["violent","violent"],["une compétition","a competition"],["fiscal","tax (adj.)"],["justifier","to justify"],["une stratégie","a strategy"],["une baisse","a decrease"],["une tenue","an outfit"],["une fenêtre","a window"],["une trace","a trace"],["un sommet","a summit"],["un talent","a talent"],["une obligation","an obligation"],["un degré","a degree"],["le cerveau","the brain"],["réserver","to book, to reserve"],["contribuer","to contribute"],["un impact","an impact"],["présidentiel","presidential"],["une centaine","about a hundred"],["la peinture","paint, painting"],["bénéficier","to benefit"],["japonais","Japanese"],["sec","dry"],["un canal","a canal, a channel"],["une oreille","an ear"],["un morceau","a piece"],["franchement","frankly"],["un mec","a guy"],["régulièrement","regularly"],["un tiers","a third"],["un collègue","a colleague"],["restaurer","to restore"],["un mandat","a mandate, a term"],["se coucher","to go to bed"],["hésiter","to hesitate"],["un officier","an officer"],["le cancer","cancer"],["féminin","feminine"],["réveiller","to wake up"],["la glace","ice, ice cream"],["une chute","a fall"],["une option","an option"],["socialiste","socialist"],["une mine","a mine"],["une pointe","a tip, a point"],["un dirigeant","a leader"],["un appartement","an apartment"],["annuel","annual"],["une race","a breed"],["la joie","joy"],["le profit","profit"],["un adulte","an adult"],["inquiet","worried"],["traduire","to translate"],["une couche","a layer, a diaper"],["un trou","a hole"],["catholique","Catholic"],["un engagement","a commitment"],["certes","admittedly"],["un palais","a palace"],["principalement","mainly"],["récemment","recently"],["sûrement","surely"],["une quantité","a quantity"],["une taxe","a tax"],["agricole","agricultural"],["diffuser","to broadcast"],["inutile","useless"],["primaire","primary"],["un spécialiste","a specialist"],["une bibliothèque","a library"],["varier","to vary"],["familial","family (adj.)"],["la longueur","length"],["une barre","a bar"],["âgé","elderly"],["marin","marine, sea (adj.)"],["nu","naked"],["ressentir","to feel"],["craindre","to fear"],["un appui","a support"],["un pilote","a pilot"],["la télévision","television"],["inférieur","lower"],["compliqué","complicated"],["l'alcool","alcohol"],["une gare","a train station"],["le domicile","home, residence"],["un employé","an employee"],["une réflexion","a reflection, a thought"],["immobilier","real estate"],["évoluer","to evolve"],["provenir","to come from"],["le pain","bread"],["nucléaire","nuclear"],["un aéroport","an airport"],["une description","a description"],["un salarié","an employee"],["un facteur","a factor, a mailman"],["pleurer","to cry"],["une exception","an exception"],["une formule","a formula"],["minimum","minimum"],["une initiative","an initiative"],["intégrer","to integrate"],["le patrimoine","heritage"],["une conversation","a conversation"],["surprendre","to surprise"],["une attente","a wait"],["une auto","a car"],["prétendre","to claim"],["fortement","strongly"],["l'indépendance","independence"],["justement","exactly, precisely"],["quatrième","fourth"],["sourire","to smile"],["une jambe","a leg"],["exposer","to exhibit, to expose"],["individuel","individual"],["une réalisation","an achievement"],["dénoncer","to denounce"],["démontrer","to demonstrate"],["la chasse","hunting"],["exercer","to exercise, to practice"],["récupérer","to recover, to get back"],["une définition","a definition"],["collectif","collective"],["un profil","a profile"],["une échelle","a ladder, a scale"],["une défaite","a defeat"],["une caisse","a box, a checkout"],["une compétence","a skill"],["supplémentaire","additional"],["assister à","to attend"],["un utilisateur","a user"],["un oiseau","a bird"],["un record","a record"],["une dent","a tooth"],["urbain","urban"],["une robe","a dress"],["une remarque","a remark"],["une dette","a debt"],["secondaire","secondary"],["autrement","otherwise"],["un échec","a failure"],["un travailleur","a worker"],["olympique","Olympic"],["investir","to invest"],["un étage","a floor, a story"],["concentrer","to concentrate"],["renforcer","to strengthen"],["un atelier","a workshop"],["issu de","from, resulting from"],["une légende","a legend"],["détester","to hate"],["attacher","to attach, to tie"],["un comte","a count (noble)"],["un cabinet","an office, a cabinet"],["déplacer","to move"],["informatique","computer (adj.)"],["l'agriculture","agriculture"],["une constitution","a constitution"],["forcément","necessarily"],["heureusement","fortunately"],["le nez","the nose"],["la revanche","revenge, a rematch"],["mentir","to lie"],["criminel","criminal"],["gentil","kind, nice"],["une passion","a passion"],["consister","to consist"],["l'actualité","current events"],["résoudre","to solve"],["courir","to run"],["une affiche","a poster"],["judiciaire","judicial"],["une représentation","a performance, a representation"],["une cellule","a cell"],["un chapitre","a chapter"],["une bête","a beast"],["un immeuble","a building"],["une traduction","a translation"],["occidental","western"],["un syndicat","a union"],["un ouvrier","a worker"],["l'accueil","the welcome, reception"],["la colère","anger"],["le hasard","chance"],["les secours","emergency services"],["une tentative","an attempt"],["une installation","an installation"],["un ingénieur","an engineer"],["libérer","to free"],["légal","legal"],["contrôler","to control"],["un geste","a gesture"],["une explication","an explanation"],["évident","obvious"],["précis","precise"],["un office","an office, a service"],["un pape","a pope"],["la monnaie","currency, change"],["une résidence","a residence"],["un témoignage","a testimony"],["demeurer","to remain, to live"],["un vélo","a bike"],["la distribution","distribution"],["un plateau","a tray, a plateau"],["un règlement","a regulation, a payment"],["un prof","a teacher (informal)"],["un sondage","a poll"],["une croix","a cross"],["une issue","an exit, an outcome"],["un repas","a meal"],["crier","to shout"],["se dérouler","to take place"],["étendre","to extend, to spread"],["un génie","a genius"],["causer","to cause, to chat"],["un scénario","a script, a scenario"],["une plainte","a complaint"],["une poche","a pocket"],["une alliance","an alliance, a wedding ring"],["génial","great, brilliant"],["potentiel","potential"],["une vague","a wave"],["une conclusion","a conclusion"],["signaler","to report, to point out"],["une convention","an agreement, a convention"],["tranquille","quiet, calm"],["un trouble","a disorder, unrest"],["un disque","a disc, a record"],["un bilan","an assessment"],["affecter","to affect"],["une tâche","a task"],["fidèle","faithful"],["l'équipement","equipment"],["la démocratie","democracy"],["une orange","an orange"],["une caractéristique","a characteristic"],["un lecteur","a reader"],["une fédération","a federation"],["l'écriture","writing"],["une présentation","a presentation"],["entourer","to surround"],["négatif","negative"],["régulier","regular"],["contrairement à","unlike"],["l'enfance","childhood"],["l'estime","esteem"],["un hommage","a tribute"],["maximum","maximum"],["la proximité","proximity"],["l'égalité","equality"],["un élu","an elected official"],["un ange","an angel"],["la lune","the moon"],["nourrir","to feed"],["un duc","a duke"],["solide","solid"],["jusqu'à","until"],["un meurtre","a murder"],["un délai","a deadline, a delay"],["remercier","to thank"],["un cap","a cape, a course"],["la neige","snow"],["une norme","a standard"],["une émotion","an emotion"],["chanter","to sing"],["une batterie","a battery, drums"],["exiger","to demand"],["un blog","a blog"],["rater","to miss, to fail"],["terroriste","terrorist"],["exceptionnel","exceptional"],["attribuer","to attribute, to award"],["un militant","an activist"],["le climat","climate"],["mineur","minor"],["intelligent","intelligent"],["le chômage","unemployment"],["un congrès","a congress"],["la médecine","medicine"],["la nourriture","food"],["un ordinateur","a computer"],["un empereur","an emperor"],["bienvenue","welcome"],["rond","round"],["tester","to test"],["un calcul","a calculation"],["une épouse","a wife"],["indien","Indian"],["consulter","to consult"],["républicain","republican"],["le rythme","rhythm, pace"],["diminuer","to decrease"],["un gardien","a guard, a goalkeeper"],["une cible","a target"],["un tournoi","a tournament"],["le financement","funding"],["un jugement","a judgment"],["souligner","to underline, to emphasize"],["un bloc","a block"],["idéal","ideal"],["égal","equal"],["étonner","to astonish"],["le décès","death"],["la faim","hunger"],["le lait","milk"],["le printemps","spring"],["la chaleur","heat"],["musical","musical"],["l'ambiance","the atmosphere"],["un entraîneur","a coach"],["emporter","to take away"],["une dimension","a dimension"],["électoral","electoral"],["une chaussure","a shoe"],["un motif","a motive, a pattern"],["favoriser","to favor"],["un tir","a shot"],["un chercheur","a researcher"],["le bac","the high-school diploma"],["la conception","design"],["la préparation","preparation"],["un cercle","a circle"],["tromper","to deceive"],["spécifique","specific"],["une couverture","a blanket, a cover"],["juridique","legal"],["un attentat","an attack (terrorist)"],["l'ombre","the shade, shadow"],["étrange","strange"],["brûler","to burn"],["un cousin","a cousin"],["une branche","a branch"],["une tournée","a tour"],["vaste","vast"],["un magazine","a magazine"],["une académie","an academy"],["sensible","sensitive"],["appuyer","to press, to support"],["une bouteille","a bottle"],["extrêmement","extremely"],["la honte","shame"],["réellement","really"],["un récit","a story, an account"],["une inscription","a registration"],["fameux","famous"],["une leçon","a lesson"],["regretter","to regret"],["un circuit","a circuit"],["une démarche","a step, an approach"],["l'amitié","friendship"],["transmettre","to transmit"],["un portable","a cell phone"],["permanent","permanent"],["un transfert","a transfer"],["la haine","hatred"],["démocratique","democratic"],["manuel","manual"],["un bénéfice","a profit"],["un instrument","an instrument"],["amateur","amateur"],["un producteur","a producer"],["s'amuser","to have fun"],["visiter","to visit"],["terrible","terrible"],["verser","to pour, to pay"],["un invité","a guest"],["pratiquer","to practice"],["latin","Latin"],["une pub","an ad"],["content","happy, pleased"],["un stage","an internship"],["jurer","to swear"],["massif","massive"],["rejeter","to reject"],["méchant","mean, nasty"],["un gamin","a kid"],["l'huile","oil"],["la littérature","literature"],["le métro","the subway"],["relativement","relatively"],["intellectuel","intellectual"],["papa","dad"],["une promesse","a promise"],["un prisonnier","a prisoner"],["une grève","a strike"],["le langage","language"],["favorable","favorable"],["une manche","a sleeve"],["la tension","tension"],["aérien","aerial, air (adj.)"],["commander","to order"],["un renseignement","a piece of information"],["une promotion","a promotion"],["un désir","a desire"],["un médicament","a medicine"],["un guide","a guide"],["sauvage","wild"],["prier","to pray"],["fixe","fixed"],["une notion","a notion"],["informer","to inform"],["global","global"],["une blessure","an injury"],["dominer","to dominate"],["une fondation","a foundation"],["renvoyer","to send back, to fire"],["les archives","archives"],["auparavant","previously"],["la concurrence","competition"],["la conduite","driving, conduct"],["l'humour","humor"],["un recours","a recourse, an appeal"],["la veille","the day before"],["le ménage","housework, household"],["coupable","guilty"],["un mélange","a mix"],["financer","to finance"],["une composition","a composition"],["envisager","to consider"],["électronique","electronic"],["un écrivain","a writer"],["un argument","an argument"],["superbe","superb"],["une mention","a mention"],["rapprocher","to bring closer"],["conservateur","conservative"],["fuir","to flee"],["une copine","a girlfriend"],["une clé","a key"],["vierge","virgin, blank"],["rechercher","to search for"],["un couvert","a place setting"],["apparemment","apparently"],["le fonctionnement","operation, functioning"],["sérieusement","seriously"],["l'électricité","electricity"],["un copain","a buddy, a boyfriend"],["un leader","a leader"],["une médaille","a medal"],["un score","a score"],["la viande","meat"],["classer","to classify"],["une princesse","a princess"],["parlementaire","parliamentary"],["éliminer","to eliminate"],["agréable","pleasant"],["un angle","an angle"],["dessiner","to draw"],["un symbole","a symbol"],["un indice","a clue, an index"],["le tort","wrong"],["géant","giant"],["rêver","to dream"],["un format","a format"],["immense","immense"],["un commandant","a commander"],["un déplacement","a trip, a movement"],["distinguer","to distinguish"],["satisfaire","to satisfy"],["diviser","to divide"],["une automobile","an automobile"],["dégager","to clear"],["effectif","effective"],["exclure","to exclude"],["une hausse","a rise"],["une bière","a beer"],["équivalent","equivalent"],["la circulation","traffic"],["un mur","a wall"],["péter","to break (informal)"],["la reconnaissance","recognition, gratitude"],["dédier","to dedicate"],["une mairie","a town hall"],["un mont","a mount"],["un prêtre","a priest"],["refaire","to redo"],["se plaindre","to complain"],["recommander","to recommend"],["décevoir","to disappoint"],["réagir","to react"],["un drapeau","a flag"],["alimentaire","food (adj.)"],["une attitude","an attitude"],["un fondateur","a founder"],["annuler","to cancel"],["un résumé","a summary"],["la richesse","wealth"],["une chronique","a column, a chronicle"],["introduire","to introduce"],["débuter","to start"],["un dépôt","a deposit"],["assumer","to take on"],["une cérémonie","a ceremony"],["un électeur","a voter"],["enceinte","pregnant"],["légèrement","slightly"],["la philosophie","philosophy"],["quasi","almost"],["le tourisme","tourism"],["similaire","similar"],["absolu","absolute"],["un choc","a shock"],["un pré","a meadow"],["l'équilibre","balance"],["adresser","to address"],["un séjour","a stay"],["rassembler","to gather"],["un mail","an email"],["un dispositif","a device, a system"],["sombre","dark"],["un logiciel","software"],["exploiter","to exploit"],["mental","mental"],["un critère","a criterion"],["une prime","a bonus"],["un tarif","a rate, a price"],["régner","to reign"],["grandir","to grow up"],["standard","standard"],["visible","visible"],["une priorité","a priority"],["une bourse","a scholarship, a stock exchange"],["artistique","artistic"],["croiser","to cross, to run into"],["obligatoire","compulsory"],["inventer","to invent"],["la surveillance","surveillance"],["un tas","a pile"],["une garantie","a guarantee"],["une foule","a crowd"],["un trésor","a treasure"],["un évêque","a bishop"],["maritime","maritime"],["le chocolat","chocolate"],["un olivier","an olive tree"],["une aile","a wing"],["un paysage","a landscape"],["législatif","legislative"],["fabriquer","to manufacture"],["fondamental","fundamental"],["un lieutenant","a lieutenant"],["encourager","to encourage"],["un foyer","a home, a hearth"],["littéraire","literary"],["un décret","a decree"],["volontaire","voluntary"],["enseigner","to teach"],["censé","supposed to"],["une contribution","a contribution"],["la pêche","fishing, a peach"],["un paiement","a payment"],["une tonne","a ton"],["témoigner","to testify"],["un incendie","a fire (blaze)"],["effectivement","indeed"],["essentiellement","essentially"],["excuser","to excuse"],["la libération","liberation"],["le progrès","progress"],["suffisamment","sufficiently"],["un canon","a cannon"],["une instruction","an instruction"],["ridicule","ridiculous"],["contacter","to contact"],["ressortir","to go out again, to stand out"],["menacer","to threaten"],["une collaboration","a collaboration"],["interroger","to question"],["l'essence","gasoline, essence"],["un tome","a volume"],["un commissaire","a superintendent"],["constant","constant"],["la publicité","advertising"],["universel","universal"],["une modification","a modification"],["une interprétation","an interpretation"],["entretenir","to maintain"],["l'entraînement","training"],["briser","to break"],["combattre","to fight"],["exact","exact"],["rouler","to roll, to drive"],["une boutique","a shop"],["un cycle","a cycle"],["une circonstance","a circumstance"],["une copie","a copy"],["un enjeu","a stake, an issue"],["opérer","to operate"],["souffler","to blow"],["poster","to post"],["une autorisation","a permit"],["communiste","communist"],["un rayon","a ray, a shelf"],["universitaire","academic"],["un axe","an axis"],["normalement","normally"],["une bombe","a bomb"],["le sucre","sugar"],["un égard","a regard"],["survivre","to survive"],["francophone","French-speaking"],["transporter","to transport"],["un ballon","a ball, a balloon"],["un lot","a batch"],["une négociation","a negotiation"],["une hypothèse","a hypothesis"],["afficher","to display"],["une pomme","an apple"],["une roue","a wheel"],["turc","Turkish"],["un dialogue","a dialogue"],["le déjeuner","lunch"],["inclure","to include"],["mécanique","mechanical"],["une observation","an observation"],["risquer","to risk"],["aborder","to approach, to tackle"],["lutter","to fight, to struggle"],["un exemplaire","a copy"],["multiple","multiple"],["désirer","to desire"],["exploser","to explode"],["algérien","Algerian"],["un loup","a wolf"],["l'enfer","hell"],["un gouverneur","a governor"],["curieux","curious"],["une pause","a break"],["une amélioration","an improvement"],["supposer","to suppose"],["précieux","precious"],["casser","to break"],["confondre","to confuse"],["un mensonge","a lie"],["une fuite","a leak, an escape"],["une destination","a destination"],["une galerie","a gallery"],["une signature","a signature"],["un créateur","a creator"],["un temple","a temple"],["un consommateur","a consumer"],["honnête","honest"],["un gosse","a kid"],["relier","to connect"],["liquide","liquid"],["un colonel","a colonel"],["la diffusion","broadcasting"],["une nécessité","a necessity"],["officiellement","officially"],["le sable","sand"],["émettre","to emit"],["le trafic","traffic"],["un réalisateur","a film director"],["un arrondissement","a district"],["un monument","a monument"],["un diplôme","a diploma"],["un procureur","a prosecutor"],["intermédiaire","intermediate"],["un flic","a cop"],["la précision","precision"],["sauter","to jump"],["chimique","chemical"],["des lunettes","glasses"],["taper","to type, to hit"],["un écart","a gap"],["une thèse","a thesis"],["surveiller","to watch over"],["une toile","a canvas, a web"],["l'automne","autumn"],["extraire","to extract"],["une interview","an interview"],["inverse","reverse"],["un os","a bone"],["précisément","precisely"],["rarement","rarely"],["le sport","sport"],["zéro","zero"],["un éditeur","a publisher"],["une comparaison","a comparison"],["un abri","a shelter"],["une charte","a charter"],["un chevalier","a knight"],["le métal","metal"],["une lèvre","a lip"],["un enregistrement","a recording"],["un vainqueur","a winner"],["une épaule","a shoulder"],["un adjoint","a deputy, an assistant"],["une innovation","an innovation"],["gris","gray"],["percevoir","to perceive"],["un culte","a worship, a cult"],["vivant","alive"],["une douche","a shower"],["une poursuite","a chase"],["un chantier","a construction site"],["un tissu","a fabric"],["l'horreur","horror"],["digne","worthy"],["la profondeur","depth"],["parallèle","parallel"],["repartir","to leave again"],["exécuter","to execute"],["brillant","brilliant"],["se spécialiser","to specialize"],["une prestation","a service, a benefit"],["une résolution","a resolution"],["immédiat","immediate"],["une sensation","a feeling"],["une exécution","an execution"],["la fabrication","manufacturing"],["une vallée","a valley"],["une apparition","an appearance"],["décéder","to pass away"],["un poète","a poet"],["fondre","to melt"],["un toit","a roof"],["virer","to turn, to fire"],["une larme","a tear"],["déranger","to disturb"],["contemporain","contemporary"],["équiper","to equip"],["garantir","to guarantee"],["une couronne","a crown"],["une alerte","an alert"],["intitulé","entitled"],["un titulaire","a holder"],["joyeux","joyful"],["masculin","masculine"],["accomplir","to accomplish"],["une discipline","a discipline"],["soigner","to treat, to care for"],["une gamme","a range, a scale"],["un forum","a forum"],["extraordinaire","extraordinary"],["magique","magic"],["un poil","a hair (body)"],["suspendre","to suspend"],["accessible","accessible"],["une licence","a license, a bachelor's degree"],["l'efficacité","efficiency"],["l'intelligence","intelligence"],["un partenaire","a partner"],["la réputation","reputation"],["un studio","a studio"],["le sénat","the senate"],["doté de","equipped with"],["allier","to combine"],["radical","radical"],["lâcher","to let go"],["insister","to insist"],["rassurer","to reassure"],["serrer","to squeeze, to tighten"],["mériter","to deserve"],["mignon","cute"],["emmener","to take (someone)"],["une prière","a prayer"],["un signal","a signal"],["une queue","a tail, a line"],["un vaisseau","a vessel, a ship"],["une transformation","a transformation"],["suspect","suspicious"],["écrit","written"],["limiter","to limit"],["une onde","a wave"],["la réussite","success"],["ordonner","to order"],["une odeur","a smell"],["communiquer","to communicate"],["une profession","a profession"],["fumer","to smoke"],["la fortune","fortune"],["un paquet","a package"],["une municipalité","a municipality"],["une paire","a pair"],["embrasser","to kiss, to hug"],["un panneau","a sign, a panel"],["achever","to complete"],["une rupture","a breakup"],["une piscine","a swimming pool"],["un marchand","a merchant"],["un voyageur","a traveler"],["un camion","a truck"],["debout","standing"],["la drogue","drugs"],["pardon","sorry, excuse me"],["le sommeil","sleep"],["un arc","an arch, a bow"],["un mystère","a mystery"],["une variété","a variety"],["une accusation","an accusation"],["un chanteur","a singer"],["un matériau","a material"],["une clinique","a clinic"],["le ski","skiing"],["indispensable","essential"],["ordinaire","ordinary"],["un chant","a song, singing"],["une colonne","a column"],["une contrainte","a constraint"],["fréquent","frequent"],["une comédie","a comedy"],["calculer","to calculate"],["critiquer","to criticize"],["dynamique","dynamic"],["les toilettes","the toilet"],["un montage","editing, assembly"],["un bassin","a pool, a basin"],["une marge","a margin"],["une amende","a fine"],["un rappel","a reminder"],["un visiteur","a visitor"],["peindre","to paint"],["horrible","horrible"],["le plastique","plastic"],["éclater","to burst"],["une plateforme","a platform"],["un pôle","a pole"],["un partisan","a supporter"],["sain","healthy"],["un sénateur","a senator"],["une extension","an extension"],["un lion","a lion"],["cinquième","fifth"],["définitivement","permanently"],["le foot","soccer"],["gratuitement","for free"],["le luxe","luxury"],["une marque","a brand, a mark"],["le pétrole","oil (petroleum)"],["se reposer","to rest"],["une traite","a draft, milking"],["un réfugié","a refugee"],["une orientation","an orientation"],["affronter","to face"],["une transition","a transition"],["un cri","a scream"],["évaluer","to evaluate"],["louer","to rent, to praise"],["une décennie","a decade"],["une autoroute","a highway"],["consommer","to consume"],["un serveur","a waiter, a server"],["merveilleux","wonderful"],["incapable","unable"],["un envoi","a shipment"],["une animation","an activity, animation"],["s'habiller","to get dressed"],["un registre","a register"],["susceptible","likely, touchy"],["durable","sustainable"],["inquiéter","to worry"],["la folie","madness"],["un aménagement","a development, a layout"],["un défenseur","a defender"],["un accent","an accent"],["une évaluation","an evaluation"],["illégal","illegal"],["un procédé","a process"],["un support","a medium, a support"],["un abus","an abuse"],["à l'aise","at ease"],["convier","to invite"],["la coopération","cooperation"],["le repos","rest"],["une évidence","an obvious fact"],["un chapeau","a hat"],["la poésie","poetry"],["résister","to resist"],["un monstre","a monster"],["s'habituer","to get used to"],["un restaurant","a restaurant"],["le mien","mine"],["un adolescent","a teenager"],["un passager","a passenger"],["rural","rural"],["faciliter","to facilitate"],["une boule","a ball"],["une audience","an audience, a hearing"],["une faculté","a faculty"],["une vertu","a virtue"],["céder","to give in"],["sonner","to ring"],["un conducteur","a driver"],["une racine","a root"],["sage","wise, well-behaved"],["probable","probable"],["partiel","partial"],["un couteau","a knife"],["une liaison","a connection, an affair"],["remarquable","remarkable"],["un continent","a continent"],["un masque","a mask"],["un pot","a pot, a jar"],["la souffrance","suffering"],["l'architecture","architecture"],["un fonctionnaire","a civil servant"],["une offre","an offer"],["raciste","racist"],["connecter","to connect"],["le sel","salt"],["isolé","isolated"],["un genou","a knee"],["un drame","a drama"],["un documentaire","a documentary"],["un bouton","a button"],["un ambassadeur","an ambassador"],["le courrier","mail"],["un assistant","an assistant"],["une disparition","a disappearance"],["recueillir","to collect"],["mêler","to mix"],["une boucle","a loop, a buckle"],["territorial","territorial"],["une opportunité","an opportunity"],["un mécanisme","a mechanism"],["manifester","to show, to demonstrate"],["un scandale","a scandal"],["l'humeur","mood"],["un peintre","a painter"],["une balance","a scale (weighing)"],["l'apparence","appearance"],["une colonie","a colony"],["un entrepreneur","an entrepreneur"],["prêter","to lend"],["chéri","darling"],["l'alimentation","diet, food supply"],["bio","organic"],["une caméra","a camera"],["un laboratoire","a laboratory"],["le lancement","the launch"],["la solidarité","solidarity"],["la destruction","destruction"],["un seuil","a threshold"],["oser","to dare"],["un esclave","a slave"],["privilégier","to favor"],["étonnant","surprising"],["un bulletin","a report, a bulletin"],["la crème","cream"],["un déchet","waste"],["compléter","to complete"],["s'avérer","to turn out"],["éventuel","possible"],["distribuer","to distribute"],["un costume","a suit, a costume"],["une adaptation","an adaptation"],["renoncer","to give up"],["une infrastructure","an infrastructure"],["marrant","funny"],["une agression","an assault"],["détenir","to hold"],["une livraison","a delivery"],["dévoiler","to unveil"],["dater","to date"],["solaire","solar"],["un col","a collar, a pass"],["abattre","to knock down"],["un horaire","a schedule"],["initial","initial"],["peser","to weigh"],["la photographie","photography"],["une facture","a bill, an invoice"],["le cou","the neck"],["une dizaine","about ten"],["une introduction","an introduction"],["un navire","a ship"],["un océan","an ocean"],["une perspective","a perspective"],["la présidence","the presidency"],["le ventre","the belly"],["un virus","a virus"],["regrouper","to group together"],["approuver","to approve"],["une possession","a possession"],["un partenariat","a partnership"],["un incident","an incident"],["énerver","to annoy"],["passionnant","exciting"],["climatique","climate (adj.)"],["un tube","a tube, a hit song"],["un vendeur","a salesperson"],["habituel","usual"],["une collectivité","a community"],["accéder","to access"],["motiver","to motivate"],["une fermeture","a closing"],["une interdiction","a ban"],["le charme","charm"],["prolonger","to extend"],["une session","a session"],["une avenue","an avenue"],["mesurer","to measure"],["noble","noble"],["uni","united, plain"],["un compagnon","a companion"],["un opérateur","an operator"],["une rumeur","a rumor"],["un conte","a tale"],["un musicien","a musician"],["l'horizon","the horizon"],["aveugle","blind"],["pourrir","to rot"],["impressionnant","impressive"],["sélectionner","to select"],["un équipage","a crew"],["un reportage","a report (news)"],["le fromage","cheese"],["un escalier","a staircase"],["se hâter","to hurry"],["l'intégration","integration"],["un job","a job"],["un jury","a jury"],["la pitié","pity"],["un refus","a refusal"],["la totalité","the whole"],["solo","solo"],["le diable","the devil"],["un infirmier","a nurse"],["une candidature","an application"],["un pouce","a thumb, an inch"],["la rédaction","writing, the editorial staff"],["une instance","an authority, a body"],["réclamer","to claim, to demand"],["un allié","an ally"],["le destin","fate"],["une explosion","an explosion"],["résumer","to summarize"],["un oncle","an uncle"],["l'élite","the elite"],["une chaise","a chair"],["une ambition","an ambition"],["une nomination","an appointment"],["arracher","to tear off, to pull out"],["légitime","legitimate"],["une avancée","an advance"],["un gain","a gain"],["un miroir","a mirror"],["éteindre","to turn off"],["une acquisition","an acquisition"],["un carton","a cardboard box"],["une rive","a bank (river)"],["un camarade","a comrade, a classmate"],["un employeur","an employer"],["blessé","injured"],["la corruption","corruption"],["naturellement","naturally"],["profondément","deeply"],["spécialement","especially"],["une insulte","an insult"],["un acide","an acid"],["un taxi","a taxi"],["une moto","a motorcycle"],["automatique","automatic"],["une réception","a reception"],["un porteur","a carrier"],["une fréquence","a frequency"],["voyager","to travel"],["une poule","a hen"],["un démocrate","a democrat"],["un organe","an organ"],["un préfet","a prefect"],["une récompense","a reward"],["ranger","to tidy up"],["oriental","eastern"],["un arbitre","a referee"],["atlantique","Atlantic"],["dingue","crazy"],["routier","road (adj.)"],["une dose","a dose"],["une citation","a quote"],["l'immigration","immigration"],["le maintien","the maintenance, upkeep"],["la maîtrise","mastery, a master's degree"],["un participant","a participant"],["la restauration","restoration, catering"],["suprême","supreme"],["énormément","enormously"],["fantastique","fantastic"],["un nuage","a cloud"],["la concentration","concentration"],["un fleuve","a river (major)"],["externe","external"],["identique","identical"],["idiot","stupid"],["une corde","a rope"],["un gâteau","a cake"],["variable","variable"],["une vache","a cow"],["un fichier","a file"],["bancaire","banking"],["stratégique","strategic"],["examiner","to examine"],["maternel","maternal"],["révolutionnaire","revolutionary"],["orienter","to direct, to orient"],["une planche","a board, a plank"],["effacer","to erase"],["douter","to doubt"],["disputer","to compete for"],["se disputer","to argue"],["un décor","a set, decoration"],["une fusion","a merger"],["inédit","new, unpublished"],["un poème","a poem"],["une villa","a villa"],["répandre","to spread"],["recruter","to recruit"],["baisser","to lower"],["pardonner","to forgive"],["un miracle","a miracle"],["un œuf","an egg"],["une tempête","a storm"],["la chair","flesh"],["écraser","to crush"],["un calendrier","a calendar"],["le champagne","champagne"],["nécessairement","necessarily"],["un historien","a historian"],["une habitation","a dwelling"],["une proportion","a proportion"],["par conséquent","consequently"],["une canne","a cane"],["détailler","to detail"],["un inspecteur","an inspector"],["discret","discreet"],["un bijou","a jewel"],["graphique","graphic"],["promouvoir","to promote"],["un enseignant","a teacher"],["un chauffeur","a driver"],["multiplier","to multiply"],["innocent","innocent"],["animer","to host, to animate"],["pénal","criminal (law)"],["provincial","provincial"],["un banc","a bench"],["absent","absent"],["une qualification","a qualification"],["un constructeur","a manufacturer"],["un spectateur","a spectator"],["rédiger","to write, to draft"],["une suppression","a removal"],["raisonnable","reasonable"],["stupide","stupid"],["un architecte","an architect"],["carrément","downright"],["la diversité","diversity"],["personnellement","personally"],["le stress","stress"],["éloigner","to move away"],["préserver","to preserve"],["conscient","aware"],["stable","stable"],["allumer","to turn on, to light"],["un clip","a music video"],["user","to wear out"],["une statue","a statue"],["rembourser","to reimburse"],["illustrer","to illustrate"],["l'herbe","grass"],["un migrant","a migrant"],["un uniforme","a uniform"],["énergétique","energy (adj.)"],["un cardinal","a cardinal"],["une pension","a pension"],["brésilien","Brazilian"],["la nationalité","nationality"],["une roche","a rock"],["corriger","to correct"],["une préfecture","a prefecture"],["mathématique","mathematical"],["nier","to deny"],["un désert","a desert"],["définitif","final"],["une baie","a bay, a berry"],["le basket","basketball"],["punir","to punish"],["une chapelle","a chapel"],["l'apprentissage","learning, apprenticeship"],["l'assistance","assistance"],["l'atmosphère","the atmosphere"],["un défi","a challenge"],["en avoir marre","to be fed up"],["quasiment","almost"],["une sanction","a sanction"],["originaire de","native of"],["une pâte","a dough, a paste"],["procéder","to proceed"],["concret","concrete"],["un catalogue","a catalog"],["calmer","to calm"],["le monde","the world"],["un roi","a king"],["un dragon","a dragon"],["marocain","Moroccan"],["la motivation","motivation"],["pleuvoir","to rain"],["parcourir","to travel through"],["asiatique","Asian"],["la transmission","transmission"],["la fiction","fiction"],["israélien","Israeli"],["un four","an oven"],["emprunter","to borrow"],["une substance","a substance"],["choquer","to shock"],["un loyer","a rent"],["délicat","delicate"],["une faiblesse","a weakness"],["une tribune","a platform, a stand"],["une occupation","an occupation"],["le recrutement","recruitment"],["un congé","a leave, time off"],["une exigence","a requirement"],["exclusif","exclusive"],["une civilisation","a civilization"],["un quai","a platform, a quay"],["couler","to flow, to sink"],["une créature","a creature"],["une atteinte","an attack, a breach"],["l'autonomie","autonomy"],["un communiqué","a press release"],["la météo","the weather forecast"],["la pauvreté","poverty"],["pratiquement","practically"],["un remplacement","a replacement"],["la répartition","distribution"],["le terrorisme","terrorism"],["le thé","tea"],["vivement","keenly"],["célébrer","to celebrate"],["un forfait","a package, a flat rate"],["enfermer","to lock up"],["mortel","deadly"],["favori","favorite"],["un symptôme","a symptom"],["une expédition","an expedition"],["une flamme","a flame"],["défaire","to undo"],["islamique","Islamic"],["écologique","ecological"],["échanger","to exchange"],["fermé","closed"],["comporter","to include"],["un échantillon","a sample"],["nécessiter","to require"],["une catastrophe","a disaster"],["anonyme","anonymous"],["rebelle","rebellious"],["fragile","fragile"],["pacifique","peaceful"],["une boisson","a drink"],["un clan","a clan"],["significatif","significant"],["un abonnement","a subscription"],["une consultation","a consultation"],["un canton","a canton"],["doubler","to double, to overtake"],["touristique","touristy"],["autonome","autonomous"],["un barrage","a dam"],["un adversaire","an opponent"],["la gorge","the throat"],["la magie","magic"],["nettement","clearly, markedly"],["le tournage","filming"],["intense","intense"],["psychologique","psychological"],["démarrer","to start"],["le dîner","dinner"],["un sourire","a smile"],["la fraude","fraud"],["éthique","ethical"],["les loisirs","leisure"],["un coach","a coach"],["une ceinture","a belt"],["un légume","a vegetable"],["célibataire","single (unmarried)"],["soulever","to lift"],["danser","to dance"],["une distinction","a distinction"],["un édifice","a building"],["une cigarette","a cigarette"],["un trajet","a journey, a commute"],["spirituel","spiritual"],["analyser","to analyze"],["semblable","similar"],["un agriculteur","a farmer"],["aboutir","to lead to, to succeed"],["une flotte","a fleet"],["renouveler","to renew"],["plonger","to dive"],["un emplacement","a location"],["filmer","to film"],["un parfum","a perfume, a flavor"],["environnemental","environmental"],["une plume","a feather, a pen"],["autrefois","formerly"],["doucement","gently, slowly"],["le hockey","hockey"],["une séparation","a separation"],["portugais","Portuguese"],["une patte","a paw"],["transférer","to transfer"],["une recommandation","a recommendation"],["un délit","an offense"],["une métropole","a metropolis"],["un cahier","a notebook"],["une pompe","a pump"],["négocier","to negotiate"],["un héritier","an heir"],["un recueil","a collection (of texts)"],["une pile","a pile, a battery"],["un souverain","a sovereign"],["caractériser","to characterize"],["le commandement","command"],["une sauce","a sauce"],["honorer","to honor"],["un rassemblement","a gathering"],["une réparation","a repair"],["vaincre","to defeat"],["le poulet","chicken"],["un menu","a menu"],["une polémique","a controversy"],["échouer","to fail"],["biologique","biological, organic"],["joindre","to join, to reach"],["modeste","modest"],["survenir","to occur"],["deviner","to guess"],["éloigné","distant"],["une combinaison","a combination"],["une révélation","a revelation"],["l'inspiration","inspiration"],["un obstacle","an obstacle"],["une variation","a variation"],["mince","thin"],["lent","slow"],["la gloire","glory"],["un héritage","an inheritance, a heritage"],["le jus","juice"],["un kilogramme","a kilogram"],["une assiette","a plate"],["privé","private"],["un pseudo","a username"],["une ère","an era"],["roux","red-haired"],["brun","brown"],["un paysan","a peasant"],["formidable","tremendous"],["recommencer","to start again"],["un satellite","a satellite"],["une cave","a cellar"],["interpréter","to interpret"],["une ordonnance","a prescription"],["une connexion","a connection"],["creux","hollow"],["sévère","severe, strict"],["s'endormir","to fall asleep"],["un pompier","a firefighter"],["une succession","a succession"],["divin","divine"],["une case","a box, a hut"],["un meuble","a piece of furniture"],["un boulevard","a boulevard"],["une tranche","a slice"],["un dé","a die (dice)"],["élaborer","to develop"],["visuel","visual"],["progresser","to progress"],["généreux","generous"],["le carbone","carbon"],["exclusivement","exclusively"],["quelconque","any, ordinary"],["la crainte","fear"],["une marchandise","goods"],["cassé","broken"],["correct","correct"],["approcher","to approach"],["débarquer","to land, to show up"],["recouvrir","to cover"],["un animateur","a host, a presenter"],["la poudre","powder"],["un philosophe","a philosopher"],["le malheur","misfortune"],["malheureux","unhappy"],["spatial","space (adj.)"],["imprimer","to print"],["gêner","to bother"],["écarter","to push aside"],["un rendement","a yield, an output"],["arranger","to arrange"],["un débit","a flow, a debit"],["traire","to milk"],["communautaire","community (adj.)"],["une transaction","a transaction"],["un brevet","a patent"],["coréen","Korean"],["générer","to generate"],["répartir","to distribute"],["géographique","geographical"],["charmant","charming"],["requérir","to require"],["commenter","to comment"],["croître","to grow"],["enterrer","to bury"],["un administrateur","an administrator"],["problématique","problematic"],["un emprunt","a loan"],["réparer","to repair"],["une conviction","a conviction"],["assassiner","to assassinate"],["planter","to plant"],["alimenter","to feed, to supply"],["explorer","to explore"],["une adoption","an adoption"],["le beurre","butter"],["un biais","a bias, a way"],["une excuse","an excuse"],["guère","hardly"],["un opéra","an opera"],["le racisme","racism"],["le tennis","tennis"],["optique","optical"],["épouser","to marry"],["un fabricant","a manufacturer"],["succéder","to succeed (follow)"],["mâle","male"],["une subvention","a grant, a subsidy"],["intime","intimate"],["un prétexte","a pretext"],["une croyance","a belief"],["séduire","to seduce, to charm"],["un dégât","damage"],["un plafond","a ceiling"],["entreprendre","to undertake"],["franchir","to cross"],["végétal","plant (adj.)"],["un massacre","a massacre"],["éternel","eternal"],["une minorité","a minority"],["temporaire","temporary"],["combiner","to combine"],["un fournisseur","a supplier"],["une conquête","a conquest"],["une serre","a greenhouse"],["artificiel","artificial"],["une arrestation","an arrest"],["une circonscription","a constituency"],["mystérieux","mysterious"],["convenir","to suit, to agree"],["technologique","technological"],["une nouveauté","a novelty"],["respirer","to breathe"],["l'acier","steel"],["une allée","a path, an aisle"],["précédemment","previously"],["la prévention","prevention"],["un tapis","a rug"],["les soldes","the sales"],["dépenser","to spend"],["résider","to reside"],["un bail","a lease"],["percer","to pierce"],["jaloux","jealous"],["insulter","to insult"],["une bulle","a bubble"],["chasser","to hunt, to chase away"],["une veste","a jacket"],["une condamnation","a conviction, a sentence"],["une délégation","a delegation"],["un parking","a parking lot"],["une antenne","an antenna"],["reprocher","to reproach"],["terrestre","terrestrial"],["une ruine","a ruin"],["continu","continuous"],["inclus","included"],["un hôte","a host, a guest"],["romantique","romantic"],["un dictionnaire","a dictionary"],["domestique","domestic"],["impérial","imperial"],["un canard","a duck"],["un lapin","a rabbit"],["les félicitations","congratulations"],["une borne","a terminal, a marker"],["diplomatique","diplomatic"],["la banlieue","the suburbs"],["un bonus","a bonus"],["la bouffe","food (informal)"],["le charbon","coal"],["un flux","a flow"],["l'ivoire","ivory"],["minuit","midnight"],["progressivement","gradually"],["un relais","a relay"],["visiblement","visibly"],["une chemise","a shirt"],["un combattant","a fighter"],["doré","golden"],["dramatique","dramatic"],["une préférence","a preference"],["un piège","a trap"],["un t-shirt","a T-shirt"],["une blonde","a blonde"],["un logo","a logo"],["convertir","to convert"],["un délire","a delirium, a craze"],["un pirate","a pirate"],["une fesse","a buttock"],["une barrière","a barrier"],["une plaine","a plain"],["une colline","a hill"],["complémentaire","complementary"],["mixte","mixed"],["un trophée","a trophy"],["un anneau","a ring"],["défiler","to parade, to scroll"],["mensuel","monthly"],["divorcer","to divorce"],["sincère","sincere"],["cardiaque","cardiac"],["un comédien","an actor"],["bosser","to work (informal)"],["un protocole","a protocol"],["une console","a console"],["déployer","to deploy"],["embarquer","to board"],["un tirage","a draw, a print run"],["un fusil","a rifle"],["une épée","a sword"],["la conservation","preservation"],["la douceur","softness, gentleness"],["exécutif","executive"],["la patience","patience"],["un piano","a piano"],["une quête","a quest"],["le riz","rice"],["un scrutin","a ballot"],["le tabac","tobacco"],["un trône","a throne"],["une filière","a field, a sector"],["détacher","to detach"],["la fumée","smoke"],["précéder","to precede"],["amical","friendly"],["un litre","a liter"],["un actionnaire","a shareholder"],["apercevoir","to catch sight of"],["un cliché","a cliché, a snapshot"],["une courbe","a curve"],["une séquence","a sequence"],["une invitation","an invitation"],["un collaborateur","a colleague"],["sanitaire","health (adj.)"],["faillir","to almost (do)"],["symbolique","symbolic"],["un péché","a sin"],["repousser","to push back"],["un démon","a demon"],["un écho","an echo"],["susciter","to arouse"],["un chèque","a check"],["se débarrasser","to get rid of"],["médiatique","media (adj.)"],["valable","valid"],["confronter","to confront"],["nettoyer","to clean"],["une alternative","an alternative"],["la bible","the Bible"],["la chimie","chemistry"],["correctement","correctly"],["l'excellence","excellence"],["le golf","golf"],["habituellement","usually"],["lentement","slowly"],["littéralement","literally"],["la navigation","navigation"],["un photographe","a photographer"],["la poitrine","the chest"],["respectivement","respectively"],["un touriste","a tourist"],["solidaire","supportive"],["conquérir","to conquer"],["une estimation","an estimate"],["un diplômé","a graduate"],["imaginaire","imaginary"],["un district","a district"],["malin","clever"],["racheter","to buy back"],["palestinien","Palestinian"],["syrien","Syrian"],["fatiguer","to tire"],["provisoire","temporary"],["conforme","in accordance"],["adieu","farewell"],["brut","raw, gross"],["une cotisation","a contribution, dues"],["laver","to wash"],["un mouton","a sheep"],["décisif","decisive"],["la curiosité","curiosity"],["la vapeur","steam"],["esthétique","aesthetic"],["chiant","annoying (informal)"],["une illustration","an illustration"],["antique","ancient"],["soviétique","Soviet"],["une grille","a gate, a grid"],["reproduire","to reproduce"],["une location","a rental"],["un mythe","a myth"],["abuser","to abuse"],["modéré","moderate"],["mobiliser","to mobilize"],["un baron","a baron"],["un otage","a hostage"],["une tablette","a tablet"],["une démonstration","a demonstration"],["presser","to squeeze, to rush"],["admirer","to admire"],["un kilo","a kilo"],["le crâne","the skull"],["une goutte","a drop"],["une fabrique","a factory"],["virtuel","virtual"],["avertir","to warn"],["l'aîné","the eldest"],["aussitôt","immediately"],["bonsoir","good evening"],["une boîte de nuit","a nightclub"],["un CD","a CD"],["conformément à","in accordance with"],["l'entourage","close circle"],["la fatigue","tiredness"],["la misère","misery, poverty"],["un ours","a bear"],["la pollution","pollution"],["la programmation","programming"],["un recul","a decline, a step back"],["sixième","sixth"],["la survie","survival"],["éventuellement","possibly"],["nerveux","nervous"],["déménager","to move (house)"],["consécutif","consecutive"],["épais","thick"],["rajouter","to add more"],["terminal","terminal"],["une poubelle","a trash can"],["accrocher","to hang"],["débile","stupid"],["génétique","genetic"],["un pic","a peak"],["départemental","departmental"],["détourner","to divert"],["un aliment","a food"],["un schéma","a diagram"],["rattraper","to catch up"],["handicapé","disabled"],["polonais","Polish"],["un concurrent","a competitor"],["le nôtre","ours"],["la législation","legislation"],["incarner","to embody"],["neutre","neutral"],["une inquiétude","a worry"],["linguistique","linguistic"],["glisser","to slide, to slip"],["renverser","to knock over"],["un grain","a grain"],["une correspondance","a connection, correspondence"],["un guerrier","a warrior"],["égyptien","Egyptian"],["pencher","to lean"],["cultiver","to grow, to cultivate"],["suffisant","sufficient"],["un manuscrit","a manuscript"],["un bâton","a stick"],["un diagnostic","a diagnosis"],["un attaquant","an attacker, a striker"],["considérable","considerable"],["un couloir","a corridor"],["un filet","a net"],["un sacrifice","a sacrifice"],["un abandon","an abandonment"],["un abonné","a subscriber"],["l'aube","dawn"],["le bronze","bronze"],["un compromis","a compromise"],["la compréhension","understanding"],["un diamètre","a diameter"],["la rage","rage"],["la souveraineté","sovereignty"],["la TVA","VAT, sales tax"],["l'utilité","usefulness"],["une vocation","a calling"],["surprenant","surprising"],["une empreinte","a print, a footprint"],["saluer","to greet"],["moche","ugly"],["circuler","to circulate"],["armer","to arm"],["une enveloppe","an envelope"],["un volet","a shutter, a section"],["latéral","lateral"],["la perception","perception"],["envahir","to invade"],["un goûter","an afternoon snack"],["un tunnel","a tunnel"],["les maths","math"],["reporter","to postpone"],["un cimetière","a cemetery"],["un fauteuil","an armchair"],["un saut","a jump"],["alternatif","alternative"],["valider","to validate"],["éclairer","to light up"],["un tueur","a killer"],["un assaut","an assault"],["un apport","a contribution"],["un danseur","a dancer"],["compétent","competent"],["une requête","a request"],["coller","to stick, to glue"],["l'exportation","export"],["une tache","a stain"],["un technicien","a technician"],["un conjoint","a spouse"],["reculer","to back up"],["une entité","an entity"],["mutuel","mutual"],["féliciter","to congratulate"],["un déficit","a deficit"],["un résident","a resident"],["un phare","a lighthouse, a headlight"],["un ticket","a ticket"],["un voleur","a thief"],["une cathédrale","a cathedral"],["une librairie","a bookstore"],["résulter","to result"],["constamment","constantly"],["la domination","domination"],["la dépression","depression"],["un exposé","a presentation (talk)"],["las","weary"],["un manifestant","a protester"],["une progression","a progression"],["ultime","ultimate"],["une vingtaine","about twenty"],["distinct","distinct"],["une terrasse","a terrace"],["un commerçant","a shopkeeper"],["une concession","a concession"],["existant","existing"],["collecter","to collect"],["inciter","to encourage, to incite"],["rompre","to break"],["une suspension","a suspension"],["un gang","a gang"],["une illusion","an illusion"],["un magistrat","a magistrate"],["démissionner","to resign"],["un remboursement","a refund"],["décrocher","to pick up (phone), to land"],["fini","finished"],["une façade","a facade"],["une pizza","a pizza"],["une graine","a seed"],["une inégalité","an inequality"],["un fantôme","a ghost"],["la réglementation","regulation"],["une dispute","an argument"],["pénétrer","to penetrate"],["colonial","colonial"],["syndical","union (adj.)"],["la reproduction","reproduction"],["un char","a tank, a float"],["le plomb","lead"],["un coffre","a trunk, a chest"],["une récolte","a harvest"],["un challenge","a challenge"],["antérieur","previous"],["armé","armed"],["un boss","a boss"],["la colle","glue"],["une conserve","a can (food)"],["une démission","a resignation"],["la fierté","pride"],["le management","management"],["soudain","sudden"],["l'épargne","savings"],["une annexe","an annex"],["l'élevage","livestock farming"],["un jet","a jet, a throw"],["suédois","Swedish"],["une brigade","a squad"],["fiable","reliable"],["une lampe","a lamp"],["un locataire","a tenant"],["l'expertise","expertise"],["la décoration","decoration"],["une filiale","a subsidiary"],["une indication","an indication"],["pourvoir","to provide"],["un manteau","a coat"],["un assassinat","an assassination"],["contraindre","to force"],["un chou","a cabbage"],["allonger","to lengthen"],["résistant","resistant"],["une paroisse","a parish"],["humide","humid, damp"],["un jouet","a toy"],["un regret","a regret"],["la dépendance","dependence"],["un ancêtre","an ancestor"],["un amendement","an amendment"],["un rat","a rat"],["une faille","a flaw, a fault"],["une lame","a blade"],["un rival","a rival"],["délivrer","to deliver, to issue"],["enchaîner","to chain, to string together"],["repérer","to spot"],["un missile","a missile"],["l'ampleur","the scale, extent"],["une barbe","a beard"],["la clientèle","the clientele"],["une descente","a descent"],["en dépit de","in spite of"],["un excès","an excess"],["un hall","a lobby"],["manifeste","obvious"],["la stabilité","stability"],["crever","to burst, to die (informal)"],["une nuance","a nuance"],["féministe","feminist"],["une infraction","an offense"],["une prévision","a forecast"],["hebdomadaire","weekly"],["un certificat","a certificate"],["suggérer","to suggest"],["une tante","an aunt"],["une ambassade","an embassy"],["pair","even (number)"],["un cadavre","a corpse"],["un trimestre","a quarter, a term"],["la poussière","dust"],["invisible","invisible"],["une révolte","a revolt"],["une rémunération","pay"],["fréquenter","to frequent"],["une projection","a screening, a projection"],["une répétition","a rehearsal, a repetition"],["interrompre","to interrupt"],["préalable","prior"],["un clavier","a keyboard"],["une révision","a revision"],["opérationnel","operational"],["un croisé","a crusader"],["un pourcentage","a percentage"],["une correction","a correction"],["une nana","a girl (informal)"],["bâtir","to build"],["un indicateur","an indicator"],["clore","to close"],["monétaire","monetary"],["publicitaire","advertising (adj.)"],["une préoccupation","a concern"],["ravir","to delight"],["vital","vital"],["un bol","a bowl"],["une coalition","a coalition"],["un flash","a flash"],["gêné","embarrassed"],["l'imagination","imagination"],["purement","purely"],["la satisfaction","satisfaction"],["un époux","a husband, a spouse"],["un refuge","a refuge"],["une infection","an infection"],["australien","Australian"],["foncier","land (adj.)"],["une cage","a cage"],["typique","typical"],["une maîtresse","a mistress, a teacher"],["homosexuel","homosexual"],["meurtrier","deadly"],["un cycliste","a cyclist"],["oral","oral"],["accroître","to increase"],["ennuyer","to bore"],["déclencher","to trigger"],["rétablir","to restore"],["la discrimination","discrimination"],["un filtre","a filter"],["une considération","a consideration"],["une invention","an invention"],["fêter","to celebrate"],["un pasteur","a pastor"],["un portefeuille","a wallet"],["une messe","a mass (church)"],["prudent","careful"],["un long-métrage","a feature film"],["un verbe","a verb"],["un comptable","an accountant"],["un serpent","a snake"],["dépendant","dependent"],["une signification","a meaning"],["une pente","a slope"],["intégral","complete, full"],["un hectare","a hectare"],["réaliste","realistic"],["récolter","to harvest"],["l'altitude","altitude"],["automatiquement","automatically"],["un carrefour","a crossroads"],["le confort","comfort"],["le cuir","leather"],["un CV","a résumé"],["un câble","a cable"],["une directrice","a (female) director"],["un orchestre","an orchestra"],["pleinement","fully"],["la soupe","soup"],["spécialisé","specialized"],["une synthèse","a summary, a synthesis"],["un tournant","a turning point"],["huitième","eighth"],["cliquer","to click"],["un cristal","a crystal"],["un complice","an accomplice"],["une spécialité","a specialty"],["épuiser","to exhaust"],["déléguer","to delegate"],["sympathique","friendly, nice"],["nationaliste","nationalist"],["gouvernemental","governmental"],["une invasion","an invasion"],["un bal","a ball (dance)"],["une tragédie","a tragedy"],["néerlandais","Dutch"],["un régiment","a regiment"],["une flèche","an arrow"],["une valise","a suitcase"],["constitutionnel","constitutional"],["une foire","a fair"],["une étiquette","a label"],["lumineux","bright"],["une cloche","a bell"],["une promenade","a walk"],["coincer","to jam, to corner"],["un habitat","a habitat"],["une pétition","a petition"],["une veuve","a widow"],["l'espérance","hope, expectancy"],["un économiste","an economist"],["un aperçu","an overview"],["le béton","concrete"],["un cirque","a circus"],["la confusion","confusion"],["la dignité","dignity"],["une diminution","a reduction"],["à l'encontre de","against"],["un extrait","an extract"],["une figure","a figure, a face"],["une levée","a lifting"],["un maréchal","a marshal"],["le mépris","contempt"],["une panne","a breakdown"],["la rigueur","rigor"],["téléphonique","telephone (adj.)"],["un constat","a finding"],["un amant","a lover"],["une revendication","a demand, a claim"],["sonore","sound (adj.)"],["tactique","tactical"],["un collier","a necklace, a collar"],["une femelle","a female (animal)"],["dériver","to drift, to derive"],["un complot","a plot, a conspiracy"],["générique","generic"],["mat","matte"],["comparable","comparable"],["un complément","a complement"],["un pneu","a tire"],["un investisseur","an investor"],["piquer","to sting, to steal"],["l'allure","look, pace"],["la franchise","frankness, a franchise"],["une offensive","an offensive"],["l'antiquité","antiquity"],["un organisateur","an organizer"],["renseigner","to inform"],["contenter","to satisfy"],["un placement","an investment"],["élargir","to widen"],["ramasser","to pick up"],["un diamant","a diamond"],["un prophète","a prophet"],["une annonce","an announcement, an ad"],["l'asile","asylum"],["bourgeois","middle-class"],["une expansion","an expansion"],["une facilité","an ease, a facility"],["le foie","the liver"],["l'intensité","intensity"],["la majesté","majesty"],["la panique","panic"],["physiquement","physically"],["la sûreté","safety"],["la vengeance","revenge"],["l'écologie","ecology"],["un observateur","an observer"],["animé","lively, animated"],["pertinent","relevant"],["un accessoire","an accessory"],["théorique","theoretical"],["un politicien","a politician"],["un successeur","a successor"],["un gendarme","a police officer (military)"],["perturber","to disrupt"],["une particule","a particle"],["métallique","metallic"],["un singe","a monkey"],["forestier","forest (adj.)"],["un coureur","a runner"],["encadrer","to frame, to supervise"],["un paragraphe","a paragraph"],["la grandeur","greatness, size"],["un pavillon","a house, a pavilion"],["circulaire","circular"],["une botte","a boot"],["un cauchemar","a nightmare"],["un pan","a section, a flap"],["douloureux","painful"],["une sculpture","a sculpture"],["le suffrage","suffrage, vote"],["le carburant","fuel"],["absurde","absurd"],["croyant","believer"],["la sensibilité","sensitivity"],["urgent","urgent"],["infini","infinite"],["convoquer","to summon"],["un appart","an apartment (informal)"],["un arsenal","an arsenal"],["une BD","a comic book"],["un canapé","a sofa"],["un garage","a garage"],["la gravité","gravity, seriousness"],["la largeur","width"],["le miel","honey"],["la mobilisation","mobilization"],["le PIB","GDP"],["une plaque","a plate, a sign"],["la psychologie","psychology"],["quiconque","anyone"],["la répression","repression"],["un réveil","an alarm clock, a waking"],["septième","seventh"],["une étendue","an expanse"],["délicieux","delicious"],["un panier","a basket"],["guérir","to heal"],["l'ennui","boredom"],["une rénovation","a renovation"],["un rejet","a rejection"],["solitaire","solitary"],["un éclat","a shard, a burst"],["progressif","progressive"],["une allocation","an allowance"],["une salade","a salad"],["un label","a label"],["une indemnité","compensation"],["une notice","instructions"],["initier","to initiate"],["maximal","maximum"],["une mouche","a fly"],["un sentier","a trail"],["communal","municipal"],["organique","organic"],["un noyau","a core, a pit"],["un acheteur","a buyer"],["amusant","fun, amusing"],["un frein","a brake"],["un talon","a heel"],["postal","postal"],["une vigne","a vine"],["un éclair","a flash of lightning, an éclair"],["la censure","censorship"],["chausser","to put shoes on"],["la chirurgie","surgery"],["un colis","a parcel"],["la fièvre","fever"],["un interprète","an interpreter"],["la mobilité","mobility"],["la noblesse","nobility"],["le porc","pork, a pig"],["un portail","a gate, a portal"],["un puits","a well"],["quoique","although"],["strictement","strictly"],["tranquillement","quietly, calmly"],["triple","triple"],["le relief","relief, terrain"],["une chouette","an owl"],["solliciter","to request"],["une perle","a pearl"],["une précaution","a precaution"],["un usager","a user"],["un poing","a fist"],["bourré","drunk, stuffed"],["guider","to guide"],["contester","to contest"],["une alarme","an alarm"],["un inventaire","an inventory"],["ethnique","ethnic"],["vilain","naughty, ugly"],["injuste","unfair"],["comique","comic"],["la torture","torture"],["un vaccin","a vaccine"],["implanter","to establish"],["noyer","to drown"],["un casino","a casino"],["une idéologie","an ideology"],["irlandais","Irish"],["restreindre","to restrict"],["une affirmation","a statement"],["une sphère","a sphere"],["dominant","dominant"],["dresser","to erect, to train"],["desservir","to serve (transport)"],["une réplique","a reply, a replica"],["pointer","to point"],["mérité","deserved"],["enrichir","to enrich"],["un rail","a rail"],["mexicain","Mexican"],["un dauphin","a dolphin"],["un album","an album"],["difficilement","with difficulty"],["l'esclavage","slavery"],["exprès","on purpose"],["fréquemment","frequently"],["le harcèlement","harassment"],["un insecte","an insect"],["la matinée","the morning"],["une maxime","a maxim"],["un musée","a museum"],["une poignée","a handful, a handle"],["la popularité","popularity"],["a priori","at first sight"],["la provenance","origin"],["sincèrement","sincerely"],["un trait","a feature, a line"],["un trio","a trio"],["la tristesse","sadness"],["un bénévole","a volunteer"],["pédagogique","educational"],["systématique","systematic"],["majoritaire","majority (adj.)"],["une aiguille","a needle"],["traîner","to drag, to hang around"],["un tuyau","a pipe, a tip"],["courageux","brave"],["l'attribution","allocation"],["un avertissement","a warning"],["un orage","a thunderstorm"],["toxique","toxic"],["un stand","a stand, a booth"],["télécharger","to download"],["un bisou","a kiss"],["une devise","a currency, a motto"],["adorable","adorable"],["une clause","a clause"],["une légion","a legion"],["l'angoisse","anxiety"],["ferroviaire","rail (adj.)"],["une bêtise","a silly thing"],["une agglomération","an urban area"],["un passeport","a passport"],["hostile","hostile"],["une mutation","a transfer, a mutation"],["un gène","a gene"],["mélanger","to mix"],["les alentours","the surroundings"],["l'artillerie","artillery"],["le blé","wheat"],["une brise","a breeze"],["clément","mild, lenient"],["le consentement","consent"],["coucou","hi there"],["l'enthousiasme","enthusiasm"],["extra","extra, great"],["la gendarmerie","police station (military)"],["la géographie","geography"],["librement","freely"],["un look","a look, a style"],["un pari","a bet"],["la retenue","restraint, detention"],["la transparence","transparency"],["un distributeur","a dispenser, an ATM"],["refléter","to reflect"],["un exploit","a feat"],["applicable","applicable"],["brave","good, brave"],["un radar","a radar"],["notable","notable"],["une violation","a violation"],["une attraction","an attraction"],["la manipulation","manipulation"],["compatible","compatible"],["silencieux","silent"],["une interaction","an interaction"],["confortable","comfortable"],["éducatif","educational"],["agressif","aggressive"],["un poteau","a post, a pole"],["creuser","to dig"],["pétrolier","oil (adj.)"],["un livret","a booklet"],["accélérer","to accelerate"],["insuffisant","insufficient"],["thermique","thermal"],["savant","learned, a scholar"],["autochtone","indigenous"],["tarder","to delay"],["le chaos","chaos"],["une clôture","a fence"],["la colonisation","colonization"],["la densité","density"],["la détention","detention"],["la détermination","determination"],["une faillite","a bankruptcy"],["une identification","an identification"],["un quart","a quarter"],["tragique","tragic"],["timide","shy"],["écouler","to sell off"],["une portion","a portion"],["un réservoir","a tank"],["étroit","narrow"],["fluide","fluid"],["une juridiction","a jurisdiction"],["l'affection","affection"],["un cochon","a pig"],["un engin","a machine, a device"],["une balade","a stroll"],["un cavalier","a rider"],["décorer","to decorate"],["un hélicoptère","a helicopter"],["philosophique","philosophical"],["une puce","a flea, a chip"],["une vérification","a check"],["budgétaire","budgetary"],["enfoncer","to push in"],["une particularité","a peculiarity"],["une bague","a ring"],["authentique","authentic"],["une galère","a galley, a hassle"],["un fondement","a foundation"],["sourd","deaf"],["un minéral","a mineral"],["un chômeur","an unemployed person"],["un bracelet","a bracelet"],["un banquier","a banker"],["un habit","an outfit"],["détecter","to detect"],["sécuriser","to secure"],["influencer","to influence"],["un tracé","a layout, a route"],["un buteur","a goal scorer"],["un chirurgien","a surgeon"],["assembler","to assemble"],["un détenu","a prisoner"],["briller","to shine"],["une adhésion","a membership"],["un agenda","a diary, an agenda"],["considérablement","considerably"],["le deuil","mourning"],["une grossesse","a pregnancy"],["l'oxygène","oxygen"],["un pacte","a pact"],["un parquet","a wooden floor"],["un renouvellement","a renewal"],["passif","passive"],["mou","soft"],["un ongle","a nail (finger)"],["un vœu","a wish, a vow"],["un gagnant","a winner"],["un protecteur","a protector"],["une localité","a locality"],["une grotte","a cave"],["hospitalier","hospital (adj.), hospitable"],["récompenser","to reward"],["un grade","a rank"],["un duel","a duel"],["sublime","sublime"],["un bagage","a piece of luggage"],["une molécule","a molecule"],["une brique","a brick"],["plier","to fold"],["une doctrine","a doctrine"],["un rédacteur","an editor"],["une cuisse","a thigh"],["programmer","to program"],["un prélèvement","a withdrawal, a sample"],["un rideau","a curtain"],["une contradiction","a contradiction"],["une certitude","a certainty"],["un vampire","a vampire"],["une vedette","a star (celebrity)"],["une veine","a vein, luck"],["renouvelable","renewable"],["un atout","an asset, a trump card"],["une restriction","a restriction"],["un campus","a campus"],["une entente","an understanding"],["la fidélité","loyalty"],["faire gaffe","to be careful"],["globalement","overall"],["l'hygiène","hygiene"],["initialement","initially"],["la laïcité","secularism"],["un observatoire","an observatory"],["partiellement","partially"],["un répertoire","a directory, a repertoire"],["cruel","cruel"],["tunisien","Tunisian"],["une pharmacie","a pharmacy"],["une implication","an involvement"],["vain","vain"],["compenser","to compensate"],["éprouver","to feel, to test"],["une fouille","a search"],["un jumeau","a twin"],["une coutume","a custom"],["un explosif","an explosive"],["jouir","to enjoy"],["une vitre","a windowpane"],["un podium","a podium"],["une tomate","a tomato"],["une anecdote","an anecdote"],["un renfort","reinforcement"],["les coordonnées","contact details"],["un visa","a visa"],["prestigieux","prestigious"],["s'emparer de","to seize"],["parier","to bet"],["vertical","vertical"],["un retraité","a retiree"],["adhérer","to adhere, to join"],["une grenade","a grenade, a pomegranate"],["un pin","a pine"],["le chauffage","heating"],["une céréale","a cereal"],["honnêtement","honestly"],["majoritairement","mostly"],["une mosquée","a mosque"],["le rap","rap"],["la renaissance","rebirth"],["la sagesse","wisdom"],["la solitude","loneliness"],["le stockage","storage"],["un testament","a will"],["filer","to spin, to dash off"],["douteux","doubtful"],["un champignon","a mushroom"],["baptiser","to baptize"],["une astuce","a trick, a tip"],["exciter","to excite"],["aisé","well-off, easy"],["un compositeur","a composer"],["se promener","to go for a walk"],["une équation","an equation"],["un raisonnement","reasoning"],["une probabilité","a probability"],["un remède","a remedy"],["absorber","to absorb"],["un pilier","a pillar"],["une suggestion","a suggestion"],["une capture","a capture"],["une épidémie","an epidemic"],["une dalle","a slab"],["cérébral","cerebral"],["une protéine","a protein"],["un synonyme","a synonym"],["accumuler","to accumulate"],["nocturne","nocturnal"],["un pêcheur","a fisherman"],["lointain","distant"],["cracher","to spit"],["successif","successive"],["respectif","respective"],["valide","valid"],["capter","to pick up (signal)"],["une déception","a disappointment"],["une brute","a brute"],["un segment","a segment"],["procurer","to provide"],["une proie","a prey"],["préliminaire","preliminary"],["un amiral","an admiral"],["audio","audio"],["le cannabis","cannabis"],["une confirmation","a confirmation"],["la continuité","continuity"],["l'inflation","inflation"],["l'intégralité","the entirety"],["la lave","lava"],["un nerf","a nerve"],["publiquement","publicly"],["redonner","to give back"],["familier","familiar"],["doué","gifted"],["une composante","a component"],["une célébrité","a celebrity"],["une audition","a hearing, an audition"],["un repère","a landmark, a reference point"],["un ascenseur","an elevator"],["l'importation","import"],["poétique","poetic"],["surmonter","to overcome"],["aménager","to fit out, to develop"],["le mobilier","furniture"],["une mentalité","a mentality"],["un rituel","a ritual"],["un bataillon","a battalion"],["un raid","a raid"],["un drone","a drone"],["un curé","a parish priest"],["évacuer","to evacuate"],["un bouchon","a cork, a traffic jam"],["hurler","to scream"],["autrui","others"],["carré","square"],["le christianisme","Christianity"],["le coton","cotton"],["une exploration","an exploration"],["la faune","wildlife"],["une fibre","a fiber"],["un havre","a haven"],["une hiérarchie","a hierarchy"],["le marbre","marble"],["la maturité","maturity"],["la paille","straw"],["systématiquement","systematically"]];
+const PAIRS = 5;
+const LEARNED_BOX = 3;
+const INTERVALS = [1, 2, 5, 12, 30]; // rounds until a word comes back, by box
+const STORE_KEY = "frenchWordMatch.v1";
+
+// ---------- storage ----------
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return null;
+}
+function saveState() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+const BLOCK = 500;
+const blockOf = i => Math.floor(i / BLOCK);
+let state = loadState() || { round: 0, range: "0-4000", words: {}, correct: 0, attempts: 0 };
+// words: { index: { box, due, seen, misses } }
+
+// ---------- range selector ----------
+const rangeSel = document.getElementById("range");
+const ranges = [["0-4000", "All 4,000 words"]];
+for (let s = 0; s < WORDS.length; s += 500) {
+  const e = Math.min(s + 500, WORDS.length);
+  ranges.push([`${s}-${e}`, `Words ${s + 1}–${e}`]);
+}
+for (const [v, label] of ranges) {
+  const o = document.createElement("option");
+  o.value = v; o.textContent = label;
+  rangeSel.appendChild(o);
+}
+if (!ranges.some(r => r[0] === state.range)) state.range = "0-4000";
+rangeSel.value = state.range;
+rangeSel.addEventListener("change", () => {
+  state.range = rangeSel.value; saveState(); newRound(); cloudSave([]);
+});
+function rangeBounds() {
+  const [a, b] = state.range.split("-").map(Number);
+  return [a, Math.min(b, WORDS.length)];
+}
+
+// ---------- speech ----------
+const speakBox = document.getElementById("speak");
+let frVoice = null;
+function pickVoice() {
+  if (!("speechSynthesis" in window)) return;
+  const vs = speechSynthesis.getVoices();
+  frVoice = vs.find(v => v.lang === "fr-FR") || vs.find(v => v.lang && v.lang.startsWith("fr")) || null;
+}
+if ("speechSynthesis" in window) {
+  pickVoice();
+  speechSynthesis.onvoiceschanged = pickVoice;
+} else {
+  speakBox.parentElement.classList.add("hidden");
+}
+try { const s = localStorage.getItem(STORE_KEY + ".sound"); if (s !== null) speakBox.checked = s === "1"; } catch (e) {}
+speakBox.addEventListener("change", () => {
+  try { localStorage.setItem(STORE_KEY + ".sound", speakBox.checked ? "1" : "0"); } catch (e) {}
+});
+function speak(text) {
+  if (!speakBox.checked || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "fr-FR";
+  if (frVoice) u.voice = frVoice;
+  u.rate = 0.9;
+  speechSynthesis.speak(u);
+}
+
+// ---------- choosing words ----------
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function pickSet() {
+  const [lo, hi] = rangeBounds();
+  const r = state.round;
+  const due = [], fresh = [];
+  for (let i = lo; i < hi; i++) {
+    const w = state.words[i];
+    if (!w) { if (fresh.length < 40) fresh.push(i); continue; }
+    if (w.box < LEARNED_BOX && w.due <= r) due.push(i);
+  }
+  // missed words first, then the ones due longest ago
+  due.sort((a, b) => ((state.words[b].flag || 0) - (state.words[a].flag || 0)) || (state.words[a].box - state.words[b].box) || (state.words[a].due - state.words[b].due));
+
+  const chosen = [];
+  const usedFr = new Set(), usedEn = new Set();
+  const tryAdd = i => {
+    if (chosen.length >= PAIRS || chosen.includes(i)) return;
+    const [fr, en] = WORDS[i];
+    if (usedFr.has(fr) || usedEn.has(en)) return; // keep every tile unambiguous
+    chosen.push(i); usedFr.add(fr); usedEn.add(en);
+  };
+  // up to 3 review words, the rest new; fill gaps from whichever has words left
+  due.slice(0, 3).forEach(tryAdd);
+  fresh.forEach(tryAdd);
+  due.forEach(tryAdd);
+  if (chosen.length < PAIRS) {
+    // everything in range is learned or not yet due: practice learned / upcoming words at random
+    const pool = shuffle(Array.from({ length: hi - lo }, (_, k) => lo + k));
+    pool.forEach(tryAdd);
+  }
+  return chosen;
+}
+
+// ---------- round ----------
+const gridEl = document.getElementById("grid");
+let flagBoxes = [];
+const fb = document.getElementById("feedback");
+const nextBtn = document.getElementById("next");
+const roundInfo = document.getElementById("roundInfo");
+const reviewList = document.getElementById("reviewList");
+const reviewBox = document.getElementById("reviewBox");
+
+let current = [];      // word indices
+let missed = new Set(); // indices missed this round
+let matched = new Set();
+let selLeft = null, selRight = null;
+let leftTiles = [], rightTiles = [];
+let busy = false;
+
+function makeTile(text, idx, side, key) {
+  const b = document.createElement("button");
+  b.className = "tile";
+  b.textContent = text;
+  b.dataset.idx = idx;
+  b.dataset.side = side;
+  b.title = `Shortcut: ${key}`;
+  b.addEventListener("click", () => choose(b));
+  return b;
+}
+
+let roundDone = false;
+function makeFlag(i) {
+  const lab = document.createElement("label");
+  lab.className = "flag";
+  const fr = WORDS[i][0];
+  lab.title = `Needs more practice: ${fr}`;
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.setAttribute("aria-label", `Needs more practice: ${fr}`);
+  box.checked = !!(state.words[i] && state.words[i].flag);
+  const span = document.createElement("span");
+  span.className = "fw"; span.textContent = fr;
+  lab.append(box, span);
+  lab.classList.toggle("on", box.checked);
+  box.addEventListener("change", () => {
+    lab.classList.toggle("on", box.checked);
+    if (roundDone) { applyFlag(i, box.checked); saveState(); cloudSave([blockOf(i)]); updateStats(); renderReview(); }
+  });
+  lab.dataset.idx = i;
+  return lab;
+}
+function isFlagged(i) {
+  const b = flagBoxes.find(l => +l.dataset.idx === i);
+  return b ? b.querySelector("input").checked : !!(state.words[i] && state.words[i].flag);
+}
+function applyFlag(i, on) {
+  const w = state.words[i];
+  if (!w) return;
+  if (on) { w.flag = 1; w.box = 0; w.due = state.round + 1; }
+  else { delete w.flag; }
+}
+
+function newRound() {
+  roundDone = false;
+  current = pickSet();
+  missed = new Set(); matched = new Set();
+  selLeft = selRight = null; busy = false;
+  gridEl.querySelectorAll(".tile, .flag").forEach(n => n.remove());
+  const leftOrder = shuffle(current.slice());
+  const rightOrder = shuffle(current.slice());
+  const lk = ["1","2","3","4","5"], rk = ["Q","W","E","R","T"];
+  leftTiles = leftOrder.map((i, n) => makeTile(WORDS[i][0], i, "L", lk[n]));
+  rightTiles = rightOrder.map((i, n) => makeTile(WORDS[i][1], i, "R", rk[n]));
+  flagBoxes = leftOrder.map(i => makeFlag(i));
+  leftTiles.forEach((t, n) => {
+    gridEl.appendChild(t); gridEl.appendChild(rightTiles[n]); gridEl.appendChild(flagBoxes[n]);
+  });
+  nextBtn.classList.add("invisible");
+  reviewBox.classList.add("invisible");
+  reviewBox.open = false;
+  fb.textContent = "Pick a French word, then its English match.";
+  const fresh = current.filter(i => !state.words[i]).length;
+  const ranks = current.map(i => i + 1).sort((a, b) => a - b);
+  roundInfo.textContent = `Set ${state.round + 1} · ${fresh} new · ranks ${ranks.join(", ")}`;
+}
+
+function choose(tile) {
+  if (busy || tile.disabled) return;
+  const side = tile.dataset.side;
+  if (side === "L") {
+    speak(tile.textContent);
+    if (selLeft) selLeft.classList.remove("selected");
+    selLeft = selLeft === tile ? null : tile;
+  } else {
+    if (selRight) selRight.classList.remove("selected");
+    selRight = selRight === tile ? null : tile;
+  }
+  if (selLeft) selLeft.classList.add("selected");
+  if (selRight) selRight.classList.add("selected");
+  if (selLeft && selRight) check();
+}
+
+function check() {
+  const a = selLeft, b = selRight;
+  const ia = +a.dataset.idx, ib = +b.dataset.idx;
+  state.attempts++;
+  if (ia === ib) {
+    state.correct++;
+    matched.add(ia);
+    a.classList.remove("selected"); b.classList.remove("selected");
+    a.classList.add("flash"); b.classList.add("flash");
+    selLeft = selRight = null;
+    setTimeout(() => {
+      a.classList.replace("flash", "matched"); b.classList.replace("flash", "matched");
+      a.disabled = b.disabled = true;
+    }, 250);
+    fb.textContent = `✓ ${WORDS[ia][0]} = ${WORDS[ia][1]}`;
+    if (matched.size === current.length) finishRound();
+  } else {
+    missed.add(ia); missed.add(ib);
+    busy = true;
+    a.classList.add("wrong"); b.classList.add("wrong");
+    fb.textContent = `✗ ${WORDS[ia][0]} isn’t “${WORDS[ib][1]}”. Try again.`;
+    setTimeout(() => {
+      a.classList.remove("wrong", "selected"); b.classList.remove("wrong", "selected");
+      selLeft = selRight = null; busy = false;
+    }, 550);
+  }
+  saveState();
+}
+
+function finishRound() {
+  const r = state.round;
+  for (const i of current) {
+    const w = state.words[i] || { box: 0, due: 0, seen: 0, misses: 0 };
+    w.seen++;
+    if (missed.has(i)) { w.box = 0; w.misses++; }
+    else w.box = Math.min(w.box + 1, INTERVALS.length - 1);
+    w.due = r + 1 + INTERVALS[w.box];
+    if (missed.has(i)) w.due = r + 2; // bring missed words back two sets later
+    if (isFlagged(i)) { w.flag = 1; w.box = 0; w.due = r + 2; } // ticked: treat like a miss every time
+    else delete w.flag;
+    state.words[i] = w;
+  }
+  state.round++;
+  saveState();
+  cloudSave(current.map(blockOf));
+  updateStats();
+  roundDone = true;
+  const n = new Set([...missed, ...current.filter(isFlagged)]).size;
+  fb.textContent = n === 0 ? "Perfect set! 🎉" : `Done. ${n === 1 ? "1 word" : n + " words"} will come back soon.`;
+  renderReview();
+  reviewBox.classList.remove("invisible");
+  nextBtn.classList.remove("invisible");
+  nextBtn.focus();
+}
+
+function renderReview() {
+  reviewList.innerHTML = current
+    .map(i => `<li>${isFlagged(i) ? "⚑ " : missed.has(i) ? "↺ " : ""}<b>${esc(WORDS[i][0])}</b> — ${esc(WORDS[i][1])}</li>`)
+    .join("");
+}
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+nextBtn.addEventListener("click", newRound);
+
+// ---------- stats ----------
+function updateStats() {
+  const [lo, hi] = rangeBounds();
+  let learned = 0, seen = 0, review = 0;
+  for (let i = lo; i < hi; i++) {
+    const w = state.words[i];
+    if (!w) continue;
+    seen++;
+    if (w.flag) review++;
+    else if (w.box >= LEARNED_BOX) learned++;
+    else if (w.misses > 0 && w.box === 0) review++;
+  }
+  const total = hi - lo;
+  document.getElementById("statLearned").textContent = learned.toLocaleString();
+  document.getElementById("statTotal").textContent = total.toLocaleString();
+  document.getElementById("statSeen").textContent = seen.toLocaleString();
+  document.getElementById("statReview").textContent = review.toLocaleString();
+  document.getElementById("statAcc").textContent =
+    state.attempts ? Math.round((100 * state.correct) / state.attempts) + "%" : "–";
+  document.getElementById("barFill").style.width = (100 * learned / total) + "%";
+}
+rangeSel.addEventListener("change", updateStats);
+
+const resetBtn = document.getElementById("reset");
+let resetArmed = null;
+resetBtn.addEventListener("click", () => {
+  if (!resetArmed) {
+    resetBtn.textContent = "Click again to clear";
+    resetArmed = setTimeout(() => { resetArmed = null; resetBtn.textContent = "Reset"; }, 3000);
+    return;
+  }
+  clearTimeout(resetArmed); resetArmed = null; resetBtn.textContent = "Reset";
+  state = { round: 0, range: state.range, words: {}, correct: 0, attempts: 0 };
+  saveState(); updateStats(); newRound();
+  cloudSave(Array.from({ length: Math.ceil(WORDS.length / BLOCK) }, (_, b) => b));
+});
+
+// ---------- keyboard ----------
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  const li = ["1","2","3","4","5"].indexOf(k);
+  const ri = ["q","w","e","r","t"].indexOf(k);
+  if (li >= 0 && leftTiles[li]) { e.preventDefault(); choose(leftTiles[li]); }
+  else if (ri >= 0 && rightTiles[ri]) { e.preventDefault(); choose(rightTiles[ri]); }
+  else if (k === "enter" && !nextBtn.classList.contains("invisible")) { e.preventDefault(); newRound(); }
+});
+
+// ---------- merging progress from another computer or a file ----------
+function better(a, b) {
+  // keep whichever record has more practice behind it
+  if (!a) return b; if (!b) return a;
+  if (b.seen !== a.seen) return b.seen > a.seen ? b : a;
+  return b.due > a.due ? b : a;
+}
+function mergeIn(other) {
+  if (!other || typeof other !== "object") return 0;
+  let changed = 0;
+  const ow = other.words || {};
+  for (const k of Object.keys(ow)) {
+    const i = +k;
+    if (!(i >= 0 && i < WORDS.length)) continue;
+    const o = ow[k];
+    const rec = { box: +o.box || 0, due: +o.due || 0, seen: +o.seen || 0, misses: +o.misses || 0 };
+    if (o.flag) rec.flag = 1;
+    const pick = better(state.words[i], rec);
+    if (pick === rec) { state.words[i] = rec; changed++; }
+  }
+  state.round = Math.max(state.round, +other.round || 0);
+  if ((+other.attempts || 0) > state.attempts) {
+    state.attempts = +other.attempts; state.correct = +other.correct || 0;
+  }
+  return changed;
+}
+
+// ---------- account sync (Claude artifact storage) ----------
+const syncDot = document.getElementById("syncDot");
+const syncText = document.getElementById("syncText");
+function setSync(cls, msg) { syncDot.className = "dot " + cls; syncText.textContent = msg; }
+let cloud = null, userPath = null, cloudReady = false;
+let pending = new Set(), writing = false, metaDirty = false;
+
+function encodeBlock(b) {
+  const parts = [];
+  for (let i = b * BLOCK; i < Math.min((b + 1) * BLOCK, WORDS.length); i++) {
+    const w = state.words[i];
+    if (w) parts.push(`${i}:${w.box},${w.due},${w.seen},${w.misses}${w.flag ? ",1" : ""}`);
+  }
+  return parts.join(";");
+}
+function decodeBlock(s, into) {
+  if (typeof s !== "string" || !s) return;
+  for (const p of s.split(";")) {
+    const [i, v] = p.split(":");
+    if (!v) continue;
+    const [box, due, seen, misses, flag] = v.split(",").map(Number);
+    into[i] = flag ? { box, due, seen, misses, flag: 1 } : { box, due, seen, misses };
+  }
+}
+
+function cloudSave(blocks) {
+  blocks.forEach(b => pending.add(b));
+  metaDirty = true;
+  if (cloudReady) flush();
+}
+async function flush() {
+  if (writing || !cloudReady) return;
+  writing = true;
+  setSync("busy", "Syncing…");
+  try {
+    while (pending.size || metaDirty) {
+      const blocks = [...pending]; pending.clear();
+      for (const b of blocks) {
+        await cloud.doc(`${userPath}/b${b}`).set({ d: encodeBlock(b) });
+      }
+      if (metaDirty) {
+        metaDirty = false;
+        await cloud.doc(`${userPath}/meta`).set({
+          round: state.round, attempts: state.attempts, correct: state.correct, range: state.range
+        });
+      }
+    }
+    setSync("on", "Synced to your Claude account");
+  } catch (e) {
+    setSync("err", "Couldn't sync just now. Progress is still saved in this browser.");
+  }
+  writing = false;
+}
+
+async function startSync() {
+  if (!window.claude || !claude.use) return;
+  try {
+    const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
+    if (!db || !user) return;
+    const id = await user.id();
+    if (!id) return;
+    cloud = db; userPath = "data/users/" + id;
+    setSync("busy", "Loading your saved progress…");
+    const nBlocks = Math.ceil(WORDS.length / BLOCK);
+    const snaps = await Promise.all([
+      cloud.doc(`${userPath}/meta`).get(),
+      ...Array.from({ length: nBlocks }, (_, b) => cloud.doc(`${userPath}/b${b}`).get())
+    ]);
+    const remote = { words: {}, round: 0, attempts: 0, correct: 0 };
+    const meta = snaps[0];
+    if (meta.exists) Object.assign(remote, meta.data(), { words: {} });
+    snaps.slice(1).forEach(s => { if (s.exists) decodeBlock(s.data().d, remote.words); });
+    const before = JSON.stringify(state);
+    mergeIn(remote);
+    if (JSON.stringify(state) !== before) { saveState(); updateStats(); newRound(); }
+    cloudReady = true;
+    // push anything this browser had that the account didn't
+    cloudSave(Array.from({ length: nBlocks }, (_, b) => b));
+  } catch (e) {
+    setSync("err", "Couldn't reach your Claude account. Progress is saved in this browser.");
+  }
+}
+
+// ---------- progress file ----------
+const fileNote = document.getElementById("fileNote");
+function progressFile() {
+  return JSON.stringify({ app: "french-word-match", version: 1, savedAt: new Date().toString(),
+    round: state.round, attempts: state.attempts, correct: state.correct, range: state.range, words: state.words });
+}
+document.getElementById("saveFile").addEventListener("click", async () => {
+  const name = "french-word-match-progress.json";
+  const data = progressFile();
+  try {
+    const dl = window.claude && claude.use ? await claude.use("downloads") : null;
+    if (dl) { await dl.save({ filename: name, data }); fileNote.textContent = "Progress file saved. Put it in Dropbox (or anywhere) and load it on another computer."; return; }
+  } catch (e) {
+    if (e && /declin|cancel|abort/i.test(String(e.message || e))) { fileNote.textContent = "Save cancelled."; return; }
+  }
+  try {
+    // iPhone/iPad: the share sheet offers "Save to Files", which reaches Dropbox
+    const file = new File([data], name, { type: "application/json" });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && "ontouchend" in document) {
+      await navigator.share({ files: [file] });
+      fileNote.textContent = "Progress file shared. Choose “Save to Files” → Dropbox to keep it there.";
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === "AbortError") { fileNote.textContent = "Save cancelled."; return; }
+  }
+  try {
+    // works when the page is opened as a local file
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    fileNote.textContent = "Progress file saved to your Downloads folder.";
+  } catch (e) {
+    fileNote.textContent = "Couldn't save a file here.";
+  }
+});
+document.getElementById("loadFile").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (data.app !== "french-word-match") throw new Error("not ours");
+    const n = mergeIn(data);
+    saveState(); updateStats(); newRound();
+    cloudSave(Array.from({ length: Math.ceil(WORDS.length / BLOCK) }, (_, b) => b));
+    fileNote.textContent = n ? `Loaded the file and merged ${n.toLocaleString()} word${n === 1 ? "" : "s"} of progress.` : "Loaded the file. You were already up to date.";
+  } catch (err) {
+    fileNote.textContent = "That file doesn't look like a French Word Match progress file.";
+  }
+});
+
+updateStats();
+newRound();
+startSync();
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
